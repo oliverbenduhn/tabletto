@@ -7,10 +7,10 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   const login = await request.post('/api/auth/login', { data: { email, password } });
   const { token } = await login.json();
   const headers = { Authorization: `Bearer ${token}` };
-  for (const name of ['Präparat A', 'Präparat B', 'Präparat C']) {
+  for (const name of ['Präparat A', 'Präparat B', 'Präparat C', 'Präparat D']) {
     const created = await request.post('/api/medications', {
       headers,
-      data: { name, dosage_morning: 1, tablets_per_package: 30, current_stock: 3 }
+      data: { name, dosage_morning: 1, tablets_per_package: 30, current_stock: name === 'Präparat D' ? 30 : 3 }
     });
     expect(created.ok()).toBeTruthy();
   }
@@ -25,7 +25,10 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await expect(nachschub).toBeVisible();
   await row('Präparat A').getByRole('checkbox').check();
   await row('Präparat C').getByRole('checkbox').check();
-  await nachschub.getByRole('button', { name: 'Rezept erhalten (2)' }).click();
+  await nachschub.getByRole('button', { name: 'Weitere Medikamente anzeigen' }).click();
+  await row('Präparat D').getByRole('checkbox').check();
+  await nachschub.getByRole('button', { name: 'Rezept erhalten (3)' }).click();
+  await expect(nachschub.getByRole('status')).toHaveText('Rezepterhalt für 3 Medikamente erfasst.');
   await expect(row('Präparat B').getByRole('button', { name: 'Nachschub einplanen' })).toBeVisible();
   await row('Präparat C').getByRole('button', { name: 'Rezepterhalt zurücknehmen' }).click();
   await expect(row('Präparat C')).toContainText('Rezept besorgen');
@@ -42,6 +45,22 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await expect(row('Präparat A')).toContainText('Bei der Apotheke bestellt');
   await row('Präparat A').getByRole('button', { name: 'Besorgung beenden' }).click();
   await expect(row('Präparat A')).toHaveCount(0);
+
+  const direct = row('Präparat D');
+  const detail = await direct.getByRole('link', { name: 'Präparat D' }).getAttribute('href');
+  await direct.getByRole('button', { name: 'Packung hinzufügen' }).click();
+  const packageSize = modal.getByLabel('Packungsgröße (Tabletten)');
+  await packageSize.fill('10000');
+  await modal.getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(modal.getByRole('alert')).toHaveText('Bestand darf 10000 nicht überschreiten');
+  await packageSize.fill('30');
+  await modal.getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(modal).toBeHidden();
+  await expect(nachschub.getByRole('status')).toHaveText('Packung wurde hinzugefügt.');
+  await expect(row('Präparat D')).toHaveCount(0);
+  await page.goto(detail);
+  await expect(page.getByText('Aktueller Bestand:').locator('..')).toContainText('60');
+  await expect(page.getByText('Packung hinzugefügt', { exact: true })).toBeVisible();
 });
 
 test('ein ausgeblendeter Vorschlag erscheint bei erneut verschlechtertem Warnstatus', async ({ request, page }, testInfo) => {

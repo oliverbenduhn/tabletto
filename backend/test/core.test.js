@@ -126,3 +126,29 @@ test('Erster Lauf holt Tagesabzüge ab dem verlässlichen Planbeginn idempotent 
     .map(row => row.scheduled_for), ['2026-07-15', '2026-07-16', '2026-07-17']);
   assert.equal((await db.get('SELECT COUNT(*) AS count FROM history WHERE medication_id = ?', [med.id])).count, 3);
 });
+
+test('Intervalltick hebt Ausblendung bei Verschlechterung auf und bucht nur einmal', async () => {
+  const db = getDatabase();
+  const user = await db.run(
+    "INSERT INTO users (email, password_hash) VALUES ('nachschub-scheduler@example.test', 'hash')"
+  );
+  const medication = await db.run(
+    `INSERT INTO medications (user_id, name, tablets_per_package, current_stock, warning_threshold_days,
+      interval_days, dosage_per_interval, next_due_at, created_at, replenishment_dismissed_at_status)
+      VALUES (?, 'Intervall-Nachschub', 20, 2, 8, 7, 1, '2026-07-15T12:00:00', '2026-07-14T08:00:00Z', 'warning')`,
+    [user.lastID]
+  );
+  const read = () => db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [medication.lastID, user.lastID]);
+  assert.equal(calculateMedicationStats(await read(), new Date('2026-07-14T10:00:00Z')).warning_status, 'warning');
+  const tick = new Date('2026-07-15T10:00:00Z');
+  await runStockDeductionNow(tick);
+  await runStockDeductionNow(tick);
+  const updated = await read();
+  assert.equal(updated.current_stock, 1);
+  assert.equal(updated.next_due_at, '2026-07-22T12:00:00');
+  assert.equal(updated.replenishment_dismissed_at_status, null);
+  assert.equal(calculateMedicationStats(updated, tick).warning_status, 'critical');
+  const { count } = await db.get('SELECT COUNT(*) AS count FROM history WHERE medication_id = ? AND user_id = ?',
+    [medication.lastID, user.lastID]);
+  assert.equal(count, 1);
+});

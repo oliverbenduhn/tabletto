@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getCurrentUser } from '../../services/auth';
-import api from '../../services/api';
+import { clearStockBooking, newStockOperationKey, readStockBooking, saveStockBooking, stockBookingKey } from '../../utils/pendingStockBooking';
 import Button from '../Common/Button';
 import Modal from '../Common/Modal';
 
@@ -26,15 +26,13 @@ function Checkbox({ children, className = '', ...props }) {
   );
 }
 
-function Replenishment({ medications, onChange, onModalChange }) {
+function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange }) {
   const titleId = useId();
-  const bookingKey = `tabletto:stock:${getCurrentUser()?.id}:replenishment`;
-  const [pending, setPending] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem(bookingKey)); } catch { return null; }
-  });
+  const bookingKey = stockBookingKey(getCurrentUser()?.id, 'replenishment');
+  const [pending, setPending] = useState(() => readStockBooking(bookingKey));
   const [selected, setSelected] = useState([]);
   const [showHidden, setShowHidden] = useState(false);
-  const [manualId, setManualId] = useState('');
+  const [showAdditional, setShowAdditional] = useState(false);
   const [booking, setBooking] = useState(null);
   const [amount, setAmount] = useState('');
   const [keepOpen, setKeepOpen] = useState(false);
@@ -47,10 +45,15 @@ function Replenishment({ medications, onChange, onModalChange }) {
   const suggested = medications.filter(med => !med.replenishment_stage && med.warning_status !== 'good').sort(byDepletion);
   const visible = suggested.filter(med => !med.replenishment_suggestion_hidden);
   const hidden = suggested.filter(med => med.replenishment_suggestion_hidden);
-  const additional = medications.filter(med => !med.replenishment_stage && !visible.includes(med));
-  const eligible = [...open.filter(med => med.replenishment_stage === 'planned'), ...visible];
+  const additional = medications.filter(med => !med.replenishment_stage && med.warning_status === 'good')
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const eligible = [
+    ...open.filter(med => med.replenishment_stage === 'planned'),
+    ...visible,
+    ...(showHidden ? hidden : []),
+    ...(showAdditional ? additional : [])
+  ];
   const selection = eligible.filter(med => selected.includes(med.id));
-  const manual = additional.find(med => med.id === Number(manualId));
 
   async function run(operation) {
     if (inFlight.current) return;
@@ -62,7 +65,7 @@ function Replenishment({ medications, onChange, onModalChange }) {
       await operation();
     } catch (err) {
       setError(err.message);
-      if (err.status === 404 || err.status === 409) await onChange();
+      if (err.status === 404 || err.status === 409) await onRefresh();
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -71,9 +74,11 @@ function Replenishment({ medications, onChange, onModalChange }) {
 
   function apply(action, items) {
     return run(async () => {
-      await api.updateReplenishment(action, items.map(med => ({ id: med.id, revision: med.replenishment_revision })));
+      await onAction(action, items);
       setSelected(ids => ids.filter(id => !items.some(med => med.id === id)));
-      await onChange();
+      if (action === 'receive_prescription') {
+        setFeedback(items.length === 1 ? 'Rezepterhalt erfasst.' : `Rezepterhalt für ${items.length} Medikamente erfasst.`);
+      }
     });
   }
 
@@ -101,21 +106,21 @@ function Replenishment({ medications, onChange, onModalChange }) {
         operation = {
           id: booking.id,
           amount: packageSize,
-          key: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+          key: newStockOperationKey(),
           replenishment: { revision: booking.replenishment_revision, keepOpen }
         };
         try {
-          sessionStorage.setItem(bookingKey, JSON.stringify(operation));
+          saveStockBooking(bookingKey, operation);
         } catch {
           throw new Error('Vorgang konnte im Browser nicht gespeichert werden. Es wurde nichts gesendet.');
         }
         setPending(operation);
       }
       try {
-        await api.updateStock(operation.id, 'add_package', operation.amount, operation.key, operation.replenishment);
+        await onBook(operation);
       } catch (err) {
         if ([400, 404, 409].includes(err.status)) {
-          sessionStorage.removeItem(bookingKey);
+          clearStockBooking(bookingKey);
           setPending(null);
           if (err.status !== 400) {
             closeBooking();
@@ -123,11 +128,10 @@ function Replenishment({ medications, onChange, onModalChange }) {
         }
         throw err;
       }
-      sessionStorage.removeItem(bookingKey);
+      clearStockBooking(bookingKey);
       setPending(null);
       closeBooking();
       setFeedback('Packung wurde hinzugefügt.');
-      await onChange();
     });
   }
 
@@ -137,7 +141,7 @@ function Replenishment({ medications, onChange, onModalChange }) {
 
   function row(med, group) {
     const stage = med.replenishment_stage;
-    const selectable = group === 'suggested' || stage === 'planned';
+    const selectable = !stage || stage === 'planned';
     return (
       <li key={med.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -158,7 +162,7 @@ function Replenishment({ medications, onChange, onModalChange }) {
               }}
             />
           )}
-          {group === 'suggested' && actionButton('Nachschub einplanen', 'plan', med)}
+          {!stage && actionButton('Nachschub einplanen', 'plan', med)}
           {group === 'suggested' && actionButton('Vorschlag ausblenden', 'hide', med)}
           {group === 'hidden' && actionButton('Vorschlag wieder anzeigen', 'restore', med)}
           {stage === 'prescription_received' && actionButton('Bei der Apotheke bestellt', 'order', med)}
@@ -194,7 +198,10 @@ function Replenishment({ medications, onChange, onModalChange }) {
           {visible.length ? <ul className="space-y-2">{visible.map(med => row(med, 'suggested'))}</ul> : <p className="text-sm text-slate-600">Keine neuen Vorschläge.</p>}
           {hidden.length > 0 && (
             <>
-              <Button type="button" variant="ghost" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
+              <Button type="button" variant="ghost" aria-expanded={showHidden} onClick={() => {
+                if (showHidden) setSelected(ids => ids.filter(id => !hidden.some(med => med.id === id)));
+                setShowHidden(!showHidden);
+              }}>
                 {showHidden ? 'Ausgeblendete Vorschläge schließen' : 'Ausgeblendete Vorschläge anzeigen'}
               </Button>
               {showHidden && <ul aria-label="Ausgeblendete Vorschläge" className="space-y-2">{hidden.map(med => row(med, 'hidden'))}</ul>}
@@ -202,26 +209,21 @@ function Replenishment({ medications, onChange, onModalChange }) {
           )}
         </div>
       </div>
-      {eligible.length > 0 && (
-        <Button type="button" disabled={busy || !selection.length} onClick={() => apply('receive_prescription', selection)}>
-          Rezept erhalten{selection.length > 0 ? ` (${selection.length})` : ''}
-        </Button>
-      )}
       {additional.length > 0 && (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
-          event.preventDefault();
-          if (manual) void apply('plan', [manual]);
-        }}>
-          <label className="grid min-w-0 max-w-full gap-1 text-sm font-medium text-slate-700">
-            Weiteres Medikament einplanen
-            <select className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 px-2"
-              value={manual ? manualId : ''} onChange={event => setManualId(event.target.value)} disabled={busy}>
-              <option value="">Medikament auswählen</option>
-              {additional.map(med => <option value={med.id} key={med.id}>{med.name}</option>)}
-            </select>
-          </label>
-          <Button type="submit" variant="secondary" disabled={busy || !manual}>Nachschub einplanen</Button>
-        </form>
+        <div>
+          <Button type="button" variant="ghost" aria-expanded={showAdditional} onClick={() => {
+            if (showAdditional) setSelected(ids => ids.filter(id => !additional.some(med => med.id === id)));
+            setShowAdditional(!showAdditional);
+          }}>
+            {showAdditional ? 'Weitere Medikamente ausblenden' : 'Weitere Medikamente anzeigen'}
+          </Button>
+          {showAdditional && <ul aria-label="Weitere Medikamente" className="space-y-2">{additional.map(med => row(med, 'additional'))}</ul>}
+        </div>
+      )}
+      {selection.length > 0 && (
+        <Button type="button" disabled={busy} onClick={() => apply('receive_prescription', selection)}>
+          Rezept erhalten ({selection.length})
+        </Button>
       )}
       {booking && (
         <Modal isOpen title="Packung hinzufügen" onClose={() => { if (!busy) closeBooking(); }}>
