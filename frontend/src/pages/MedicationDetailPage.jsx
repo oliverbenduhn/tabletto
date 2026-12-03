@@ -7,6 +7,7 @@ import Modal from '../components/Common/Modal';
 import Button from '../components/Common/Button';
 import { formatDateTime } from '../utils/dateFormatter';
 import api from '../services/api';
+import { clearStockBooking, newStockOperationKey, readStockBooking, saveStockBooking, stockBookingKey } from '../utils/pendingStockBooking';
 import { getCurrentUser } from '../services/auth';
 import useLiveRefresh from '../hooks/useLiveRefresh';
 import DataFreshness from '../components/Common/DataFreshness';
@@ -46,10 +47,8 @@ function MedicationDetailView({ id }) {
   const [stockAction, setStockAction] = useState(null);
   const [stockAmount, setStockAmount] = useState('');
   const [isStockUpdating, setIsStockUpdating] = useState(false);
-  const stockKey = `tabletto:stock:${getCurrentUser()?.id}:${id}`;
-  const [pendingStock, setPendingStock] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem(stockKey)); } catch { return null; }
-  });
+  const stockKey = stockBookingKey(getCurrentUser()?.id, id);
+  const [pendingStock, setPendingStock] = useState(() => readStockBooking(stockKey));
   const stockInFlight = useRef(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isPhotoDeleteModalOpen, setIsPhotoDeleteModalOpen] = useState(false);
@@ -155,9 +154,9 @@ function MedicationDetailView({ id }) {
     try {
       let operation = pendingStock;
       if (!operation) {
-        operation = { action: stockAction, amount, key: crypto.getRandomValues(new Uint32Array(4)).join('-') };
+        operation = { action: stockAction, amount, key: newStockOperationKey() };
         try {
-          sessionStorage.setItem(stockKey, JSON.stringify(operation));
+          saveStockBooking(stockKey, operation);
         } catch {
           setError('Vorgang konnte im Browser nicht gespeichert werden. Es wurde nichts gesendet.');
           return;
@@ -166,7 +165,7 @@ function MedicationDetailView({ id }) {
       }
       const result = await api.updateStock(id, operation.action, operation.amount, operation.key);
       if (!pendingStock) setMedication(result.medication);
-      sessionStorage.removeItem(stockKey);
+      clearStockBooking(stockKey);
       setPendingStock(null);
       await Promise.all([fetchMedication(), refreshHistory()]);
       setFeedback(isPackage ? 'Packung wurde hinzugefügt.' : 'Bestand wurde aktualisiert.');
@@ -174,7 +173,7 @@ function MedicationDetailView({ id }) {
       setStockAmount('');
     } catch (err) {
       if ([400, 404, 409].includes(err.status)) {
-        sessionStorage.removeItem(stockKey);
+        clearStockBooking(stockKey);
         setPendingStock(null);
         setError(err.message);
       } else {

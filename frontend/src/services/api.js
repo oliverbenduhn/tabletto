@@ -103,11 +103,18 @@ class ApiService {
     });
   }
 
-  async updateStock(id, action, amount, key) {
+  async updateReplenishment(action, medications) {
+    return this.request('/medications/replenishment', {
+      method: 'POST',
+      body: JSON.stringify({ action, medications })
+    });
+  }
+
+  async updateStock(id, action, amount, key, replenishment) {
     return this.request(`/medications/${id}/stock`, {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
-      body: JSON.stringify({ action, amount })
+      body: JSON.stringify({ action, amount, replenishment })
     });
   }
 

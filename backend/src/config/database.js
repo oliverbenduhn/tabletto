@@ -61,6 +61,9 @@ async function initDatabase() {
       next_due_at DATETIME,
       last_notified_status TEXT,
       scheduler_anchor_at DATETIME,
+      replenishment_stage TEXT CHECK (replenishment_stage IN ('planned', 'prescription_received', 'ordered')),
+      replenishment_revision INTEGER NOT NULL DEFAULT 0,
+      replenishment_dismissed_at_status TEXT CHECK (replenishment_dismissed_at_status IN ('warning', 'critical')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
@@ -312,6 +315,15 @@ async function initDatabase() {
       await db.run(`UPDATE medications SET scheduler_anchor_at = (SELECT h.timestamp FROM history h
         WHERE h.medication_id = medications.id AND h.user_id = medications.user_id AND h.action = 'set_stock'
         ORDER BY julianday(h.timestamp) DESC, h.id DESC LIMIT 1)`);
+    }
+    if (!medicationColumns.some(column => column.name === 'replenishment_stage')) {
+      await db.exec("ALTER TABLE medications ADD COLUMN replenishment_stage TEXT CHECK (replenishment_stage IN ('planned', 'prescription_received', 'ordered'))");
+    }
+    if (!medicationColumns.some(column => column.name === 'replenishment_revision')) {
+      await db.exec('ALTER TABLE medications ADD COLUMN replenishment_revision INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!medicationColumns.some(column => column.name === 'replenishment_dismissed_at_status')) {
+      await db.exec("ALTER TABLE medications ADD COLUMN replenishment_dismissed_at_status TEXT CHECK (replenishment_dismissed_at_status IN ('warning', 'critical'))");
     }
     await db.run(`UPDATE medications SET dosage_per_interval = dosage_morning + dosage_noon + dosage_evening,
       next_due_at = NULL WHERE interval_days = 1`);

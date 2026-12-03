@@ -1,4 +1,6 @@
 const Medication = require('../models/Medication');
+const Replenishment = require('../models/Replenishment');
+const { isSuggestionHidden } = require('../utils/replenishment');
 const History = require('../models/History');
 const { calculateMedicationStats } = require('../utils/calculations');
 const { validateMedication } = require('../utils/validation');
@@ -20,7 +22,9 @@ function createPhotoUrl(medication) {
 
 function enrichMedication(medication) {
   const stats = calculateMedicationStats(medication);
-  return { ...medication, ...stats, photo_url: createPhotoUrl(medication) };
+  return { ...medication, ...stats,
+    replenishment_suggestion_hidden: isSuggestionHidden(medication, stats.warning_status),
+    photo_url: createPhotoUrl(medication) };
 }
 
 const { removeUnreferencedPhoto: removePhotoFile } = require('../utils/photoCleanup');
@@ -125,8 +129,21 @@ async function deleteMedication(req, res) {
   res.json({ message: 'Medikament gelöscht' });
 }
 
+async function updateReplenishment(req, res) {
+  const { action, medications } = req.body || {};
+  if (!Replenishment.actions.includes(action) || !Array.isArray(medications) || !medications.length || medications.length > 10000 ||
+      (action !== 'receive_prescription' && medications.length !== 1) ||
+      medications.some(item => !Number.isSafeInteger(item?.id) || item.id < 1 ||
+        !Number.isSafeInteger(item.revision) || item.revision < 0) ||
+      new Set(medications.map(item => item.id)).size !== medications.length) {
+    return res.status(400).json({ error: 'Ungültige Nachschubaktion' });
+  }
+  const changed = await Replenishment.applyAction(req.user.id, action, medications);
+  res.json({ medications: changed.map(enrichMedication) });
+}
+
 async function updateStock(req, res) {
-  const { action, amount } = req.body || {};
+  const { action, amount, replenishment } = req.body || {};
   const key = req.get('Idempotency-Key');
   if (key !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(key)) {
     return res.status(400).json({ error: 'Ungültige Vorgangs-ID' });
@@ -138,7 +155,11 @@ async function updateStock(req, res) {
     return res.status(400).json({ error: 'Ungültiger Bestand' });
   }
 
-  const result = await Medication.bookStock(req.params.id, req.user.id, { action, amount, key });
+  if (replenishment !== undefined && (!replenishment || action !== 'add_package' || key === undefined ||
+      !Number.isSafeInteger(replenishment.revision) || replenishment.revision < 0 || typeof replenishment.keepOpen !== 'boolean')) {
+    return res.status(400).json({ error: 'Ungültige Buchung für eine Nachschubbesorgung' });
+  }
+  const result = await Medication.bookStock(req.params.id, req.user.id, { action, amount, key, replenishment });
 
   if (!result) return res.status(404).json({ error: 'Medikament nicht gefunden' });
 
@@ -248,6 +269,7 @@ module.exports = {
   updateMedication,
   deleteMedication,
   updateStock,
+  updateReplenishment,
   getHistory,
   uploadPhoto,
   deletePhoto,

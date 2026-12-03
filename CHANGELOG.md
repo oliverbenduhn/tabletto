@@ -22,6 +22,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Nachschubliste im Dashboard mit Vorschlägen bei knappem Bestand, Rezeptstatus, optionaler Apothekenbestellung und Packungsbuchung mit Teillieferungen.
+
 ### Behoben
 
 - Manuelle Bestandsbuchungen werden bei Antwortverlust auch nach dem Neuladen desselben Tabs nicht doppelt ausgeführt.
