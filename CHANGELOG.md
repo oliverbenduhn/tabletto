@@ -5,6 +5,13 @@ Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/),
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.9.0](https://github.com/oliverbenduhn/tabletto/compare/v1.8.3...v1.9.0) (2026-12-03)
+
+
+### Features
+
+* add medication replenishment workflow ([#22](https://github.com/oliverbenduhn/tabletto/issues/22)) ([ad8cb0f](https://github.com/oliverbenduhn/tabletto/commit/ad8cb0fab5c8200d18df3352e48c7640e709a2ca))
+
 ## [1.8.3](https://github.com/oliverbenduhn/tabletto/compare/v1.8.2...v1.8.3) (2026-11-18)
 
 
