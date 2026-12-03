@@ -43,6 +43,7 @@ router.use(authenticateToken);
 
 router.get('/', asyncHandler(medicationController.getMedications));
 router.post('/', upload.single('photo'), asyncHandler(medicationController.createMedication));
+router.post('/replenishment', asyncHandler(medicationController.updateReplenishment));
 router.get('/:id', asyncHandler(medicationController.getMedication));
 router.put('/:id', asyncHandler(medicationController.updateMedication));
 router.delete('/:id', asyncHandler(medicationController.deleteMedication));

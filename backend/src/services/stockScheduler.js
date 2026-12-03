@@ -1,4 +1,5 @@
 const cron = require('node-cron');
+const { resetSuggestionAfterChange } = require('../utils/replenishment');
 const { withTransaction } = require('../config/database');
 const { runStatusDetectionNow } = require('./notificationScheduler');
 
@@ -28,6 +29,7 @@ async function settleUser(db, userId, now = new Date()) {
   const { date: today, time } = getZonedParts(now);
   const medications = await db.all('SELECT * FROM medications WHERE user_id = ?', [userId]);
   for (const med of medications) {
+    const before = med.replenishment_dismissed_at_status ? { ...med } : null;
     const anchorValue = med.scheduler_anchor_at || med.created_at;
     const anchorDate = parseTimestamp(anchorValue);
     if (Number.isNaN(anchorDate.getTime())) continue;
@@ -64,8 +66,10 @@ async function settleUser(db, userId, now = new Date()) {
         await deduct(db, med, 'interval', cursor, med.dosage_per_interval, `${next}T12:00:00`);
         cursor = next;
       }
-      await db.run('UPDATE medications SET next_due_at = ? WHERE id = ? AND user_id = ?', [`${cursor}T12:00:00`, med.id, userId]);
+      med.next_due_at = `${cursor}T12:00:00`;
+      await db.run('UPDATE medications SET next_due_at = ? WHERE id = ? AND user_id = ?', [med.next_due_at, med.id, userId]);
     }
+    if (before) await resetSuggestionAfterChange(db, before, med, now);
   }
 }
 

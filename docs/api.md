@@ -237,6 +237,28 @@ Anfrage eine neue Buchung. Fehler: `400` ungültiger Schlüssel, Aktion oder Men
 `404` unbekanntes/fremdes Medikament. Löschen oder Import beendet die Gültigkeit
 der Schlüssel der entfernten Medikamente; alte IDs werden nicht neu vergeben.
 
+Eine Packungsbuchung aus der Nachschubliste übergibt zusätzlich
+`replenishment: { "revision": 0, "keepOpen": false }` und einen
+`Idempotency-Key`. Die Revision muss mit der offenen Besorgung übereinstimmen.
+Der Bestandszugang und der Besorgungsstatus werden in derselben Transaktion
+gespeichert. Wiederholt der Client denselben Vorgang, wird die Packung nur einmal
+gebucht. Eine inzwischen geänderte Besorgung führt bei einem neuen Vorgang zu
+`409`.
+
+### `POST /api/medications/replenishment`
+
+Die Aktion nimmt `action` sowie eine Liste `medications` mit Einträgen
+`{ "id": 12, "revision": 0 }` entgegen. Unterstützt werden `plan`,
+`receive_prescription`, `undo_prescription`, `order`, `undo_order`,
+`finish`, `hide` und `restore`. Nur `receive_prescription` akzeptiert
+mehrere Medikamente. Die Änderungen werden gemeinsam gespeichert oder
+vollständig verworfen. Die Antwort enthält `{ "medications": [...] }`.
+Ungültige Eingaben liefern `400`, unbekannte oder fremde Medikamente `404`
+und veraltete Revisionen oder widersprüchliche Zustandswechsel `409`.
+
+Medikamentenantworten enthalten `replenishment_stage`, `replenishment_revision`
+und `replenishment_suggestion_hidden` sowie den abgeleiteten Warnstatus.
+
 ### `GET /api/medications/:id/history?limit=50`
 
 Response: `{ "history": [...], "next_cursor": "..." }`. Standardlimit 50, Wertebereich 1 bis 200,

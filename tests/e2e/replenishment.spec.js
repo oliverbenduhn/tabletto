@@ -1,0 +1,148 @@
+const { test, expect } = require('@playwright/test');
+
+test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ request, page }, testInfo) => {
+  const email = `nachschub-${testInfo.project.name}-${Date.now()}@example.test`;
+  const password = 'SicheresPasswort123!';
+  expect((await request.post('/api/auth/register', { data: { email, password } })).ok()).toBeTruthy();
+  const login = await request.post('/api/auth/login', { data: { email, password } });
+  const { token } = await login.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  for (const name of ['Präparat A', 'Präparat B', 'Präparat C']) {
+    const created = await request.post('/api/medications', {
+      headers,
+      data: { name, dosage_morning: 1, tablets_per_package: 30, current_stock: 3 }
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+
+  await page.goto('/login');
+  await page.getByLabel('E-Mail').fill(email);
+  await page.getByLabel('Passwort').fill(password);
+  await page.getByRole('button', { name: 'Login' }).click();
+
+  const nachschub = page.getByRole('region', { name: 'Nachschub' });
+  const row = name => nachschub.getByRole('listitem').filter({ hasText: name });
+  await expect(nachschub).toBeVisible();
+  await row('Präparat A').getByRole('checkbox').check();
+  await row('Präparat C').getByRole('checkbox').check();
+  await nachschub.getByRole('button', { name: 'Rezept erhalten (2)' }).click();
+  await expect(row('Präparat B').getByRole('button', { name: 'Nachschub einplanen' })).toBeVisible();
+  await row('Präparat C').getByRole('button', { name: 'Rezepterhalt zurücknehmen' }).click();
+  await expect(row('Präparat C')).toContainText('Rezept besorgen');
+  await row('Präparat A').getByRole('button', { name: 'Bei der Apotheke bestellt' }).click();
+  await row('Präparat A').getByRole('button', { name: 'Bestellung zurücksetzen' }).click();
+  await row('Präparat A').getByRole('button', { name: 'Bei der Apotheke bestellt' }).click();
+  await row('Präparat A').getByRole('button', { name: 'Packung hinzufügen' }).click();
+  const modal = page.getByRole('dialog', { name: 'Packung hinzufügen' });
+  await modal.getByLabel('Weitere Packungen stehen aus').check();
+  await modal.getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(modal).toBeHidden();
+  await page.reload();
+  await expect(row('Präparat A')).toContainText('33');
+  await expect(row('Präparat A')).toContainText('Bei der Apotheke bestellt');
+  await row('Präparat A').getByRole('button', { name: 'Besorgung beenden' }).click();
+  await expect(row('Präparat A')).toHaveCount(0);
+});
+
+test('ein ausgeblendeter Vorschlag erscheint bei erneut verschlechtertem Warnstatus', async ({ request, page }, testInfo) => {
+  const email = `vorschlag-${testInfo.project.name}-${Date.now()}@example.test`;
+  const password = 'SicheresPasswort123!';
+  expect((await request.post('/api/auth/register', { data: { email, password } })).ok()).toBeTruthy();
+  const login = await request.post('/api/auth/login', { data: { email, password } });
+  const { token } = await login.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  const created = await request.post('/api/medications', {
+    headers,
+    data: { name: 'Präparat C', dosage_morning: 1, tablets_per_package: 30, current_stock: 3 }
+  });
+  const { medication } = await created.json();
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto('/login');
+  await page.getByLabel('E-Mail').fill(email);
+  await page.getByLabel('Passwort').fill(password);
+  await page.getByRole('button', { name: 'Login' }).click();
+  const nachschub = page.getByRole('region', { name: 'Nachschub' });
+  const row = nachschub.getByRole('listitem').filter({ hasText: 'Präparat C' });
+  await row.getByRole('button', { name: 'Vorschlag ausblenden' }).click();
+  await expect(row).toHaveCount(0);
+
+  const setStock = async amount => {
+    const response = await request.post(`/api/medications/${medication.id}/stock`, {
+      headers, data: { action: 'set_stock', amount }
+    });
+    expect(response.ok()).toBeTruthy();
+  };
+  await setStock(10);
+  await page.reload();
+  await expect(nachschub.getByRole('button', { name: 'Ausgeblendete Vorschläge anzeigen' })).toBeVisible();
+  await setStock(3);
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'Vorschlag ausblenden' })).toBeVisible();
+
+  await row.getByRole('button', { name: 'Vorschlag ausblenden' }).click();
+  await expect(row).toHaveCount(0);
+  await setStock(30);
+  await setStock(3);
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'Vorschlag ausblenden' })).toBeVisible();
+});
+
+test('Nachschubbuchung ist atomar, wiederholbar und benutzergebunden', async ({ request }, testInfo) => {
+  const signup = async suffix => {
+    const email = `nachschub-api-${suffix}-${testInfo.project.name}-${Date.now()}@example.test`;
+    const password = 'SicheresPasswort123!';
+    expect((await request.post('/api/auth/register', { data: { email, password } })).ok()).toBeTruthy();
+    const login = await request.post('/api/auth/login', { data: { email, password } });
+    const { token } = await login.json();
+    return { Authorization: `Bearer ${token}` };
+  };
+  const headers = await signup('owner');
+  const foreign = await signup('foreign');
+  const created = await request.post('/api/medications', {
+    headers,
+    data: { name: 'Präparat D', dosage_morning: 1, tablets_per_package: 30, current_stock: 3 }
+  });
+  const { medication } = await created.json();
+  expect(created.ok()).toBeTruthy();
+
+  const receive = { action: 'receive_prescription', medications: [{ id: medication.id, revision: medication.replenishment_revision }] };
+  expect((await request.post('/api/medications/replenishment', { headers: foreign, data: receive })).status()).toBe(404);
+
+  const changed = await request.post('/api/medications/replenishment', { headers, data: receive });
+  expect(changed.ok()).toBeTruthy();
+  const { medications: [received] } = await changed.json();
+  const stockUrl = `/api/medications/${medication.id}/stock`;
+  const stock = { action: 'add_package', amount: 30, replenishment: { revision: received.replenishment_revision, keepOpen: false } };
+  const bookingHeaders = { ...headers, 'Idempotency-Key': 'nachschub-abschluss' };
+  const read = async () => (await (await request.get(`/api/medications/${medication.id}`, { headers })).json()).medication;
+
+  const failed = await request.post(stockUrl, { headers: bookingHeaders, data: { ...stock, amount: 10_000 } });
+  expect(failed.status()).toBe(400);
+  expect(await read()).toMatchObject({ current_stock: 3, replenishment_stage: 'prescription_received' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const booked = await request.post(stockUrl, { headers: bookingHeaders, data: stock });
+    expect(booked.ok()).toBeTruthy();
+    const result = await booked.json();
+    expect(result.medication).toMatchObject({ current_stock: 33, replenishment_stage: null });
+  }
+  expect((await request.post(stockUrl, { headers: { ...headers, 'Idempotency-Key': 'veraltet' }, data: stock })).status()).toBe(409);
+  expect(await read()).toMatchObject({ current_stock: 33, replenishment_stage: null });
+  const { history } = await (await request.get(`/api/medications/${medication.id}/history`, { headers })).json();
+  expect(history.filter(entry => entry.action === 'add_package')).toHaveLength(1);
+
+  const { replenishment_revision: revision } = await read();
+  expect((await request.post('/api/medications/replenishment', {
+    headers, data: { action: 'plan', medications: [{ id: medication.id, revision }] }
+  })).ok()).toBeTruthy();
+  const { data } = await (await request.get('/api/data/export', { headers })).json();
+  expect(data.medications[0].replenishment_stage).toBe('planned');
+  expect((await request.post('/api/data/import', { headers, data: { data } })).ok()).toBeTruthy();
+  const list = async () => (await (await request.get('/api/medications', { headers })).json()).medications;
+  expect((await list())[0].replenishment_stage).toBe('planned');
+
+  delete data.medications[0].replenishment_stage;
+  delete data.medications[0].replenishment_dismissed_at_status;
+  expect((await request.post('/api/data/import', { headers, data: { data } })).ok()).toBeTruthy();
+  expect((await list())[0].replenishment_stage).toBeNull();
+});

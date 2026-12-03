@@ -105,6 +105,15 @@ garantiert.
 Fremdschlüssel: `user_id -> users.id ON DELETE CASCADE`.
 Index: `idx_medications_user`.
 
+Die Nachschubbesorgung ist pro Medikament gespeichert. `replenishment_stage` ist
+anfangs leer und kann `planned`, `prescription_received` oder `ordered` sein.
+`replenishment_revision` schützt Aktionen vor einem veralteten Dashboard.
+`replenishment_dismissed_at_status` merkt sich den Warnstatus eines
+ausgeblendeten Vorschlags. Er wird bei einer Verbesserung innerhalb des
+Warnbereichs abgeglichen. Die nächste Verschlechterung oder eine Erholung des
+Bestands hebt die Ausblendung auf. Alle drei Spalten werden für vorhandene
+Datenbanken beim Start ergänzt.
+
 ### Dosierungsmodi
 
 Täglich:
@@ -222,7 +231,10 @@ einer Ist-Zustandsprüfung für vorhandene Datenbanken ergänzt werden.
 ## Import und Export
 
 Exportformat `2.1.0` enthält Benutzer-Metadaten, portable Medikamentenfelder,
-History inklusive `medication_name`, `scheduler_anchor_at` und `stock_deductions`. Passwort-Hashes, `user_id`, `photo_path` und
+History inklusive `medication_name`, `scheduler_anchor_at` und `stock_deductions`.
+Medikamente enthalten die portable Nachschubphase und Ausblendung. Alte Archive
+ohne diese Felder starten ohne Besorgungen und Ausblendungen. Die
+Nachschubrevision wird beim Import neu initialisiert. Passwort-Hashes, `user_id`, `photo_path` und
 Foto-Binärdaten werden nicht exportiert.
 
 Beim Import:

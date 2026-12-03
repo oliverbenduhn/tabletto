@@ -184,3 +184,11 @@ Mobileprojekt übersprungen. Containerimage, isolierter Produktionsstart,
 Health/PWA/CSP, Auth-/Bestands-/Import-/Export-Smokecheck und Containerbackup
 wurden ebenfalls erfolgreich geprüft. Testdaten und Artefakte bleiben außerhalb
 der versionierten Änderung.
+
+### Nachschubliste
+
+Playwright prüft auf Desktop und Mobilgeräten die Rezeptmarkierung nach einem
+Arztbesuch, die Bestellung, die Teilbuchung mit fortbestehender Besorgung und
+das Beenden ohne weitere Bestandsbewegung. Ein weiterer Ablauf deckt die
+erneute Anzeige eines ausgeblendeten Vorschlags bei einer Verschlechterung
+und nach einer zwischenzeitlichen Erholung ab.

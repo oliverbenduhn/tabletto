@@ -1,4 +1,6 @@
 const { withTransaction, enqueueWrite } = require('../config/database');
+const { activeStages, isSuggestionHidden } = require('../utils/replenishment');
+const { calculateMedicationStats } = require('../utils/calculations');
 const { validateMedication } = require('../utils/validation');
 const { parseTimestamp, validCalendarDate } = require('../utils/dates');
 const { removeUnreferencedPhoto } = require('../utils/photoCleanup');
@@ -22,7 +24,9 @@ function normalizeMedication(raw) {
     dosage_per_interval: interval === 1 ? morning + noon + evening : Number(raw?.dosage_per_interval ?? 0),
     next_due_at: interval > 1 ? raw?.next_due_at || null : null,
     created_at: raw?.created_at || null, updated_at: raw?.updated_at || null,
-    last_stock_measured_at: raw?.last_stock_measured_at || null, scheduler_anchor_at: raw?.scheduler_anchor_at || null
+    last_stock_measured_at: raw?.last_stock_measured_at || null, scheduler_anchor_at: raw?.scheduler_anchor_at || null,
+    replenishment_stage: raw?.replenishment_stage ?? null,
+    replenishment_dismissed_at_status: raw?.replenishment_dismissed_at_status ?? null
   };
 }
 /** Validates an archive and resolves references before any destructive Replace. */
@@ -43,6 +47,9 @@ function validateImport(data) {
       if (raw[field] != null && !validTimestamp(raw[field])) return fail(`Ungültiger Zeitstempel: ${field}`);
     }
     const med = normalizeMedication(raw);
+    if ((med.replenishment_stage !== null && !activeStages.has(med.replenishment_stage)) ||
+        (med.replenishment_dismissed_at_status !== null && !['warning', 'critical'].includes(med.replenishment_dismissed_at_status)) ||
+        (med.replenishment_stage !== null && med.replenishment_dismissed_at_status !== null)) return fail('Ungültiger Nachschubstatus');
     const errors = validateMedication(med, { archive: true });
     if (errors.length) return fail(`Medikament ${medications.length + 1}: ${errors.join(', ')}`);
     medications.push(med);
@@ -82,7 +89,13 @@ async function exportData(req, res) {
     if (!user) return null;
     const medications = await db.all(`SELECT id, name, dosage_morning, dosage_noon, dosage_evening,
       tablets_per_package, current_stock, warning_threshold_days, interval_days, dosage_per_interval, next_due_at,
-      created_at, updated_at, last_stock_measured_at, scheduler_anchor_at FROM medications WHERE user_id = ? ORDER BY created_at DESC`, [req.user.id]);
+      created_at, updated_at, last_stock_measured_at, scheduler_anchor_at,
+      replenishment_stage, replenishment_dismissed_at_status FROM medications WHERE user_id = ? ORDER BY created_at DESC`, [req.user.id]);
+    for (const medication of medications) {
+      if (!isSuggestionHidden(medication, calculateMedicationStats(medication).warning_status)) {
+        medication.replenishment_dismissed_at_status = null;
+      }
+    }
     const history = await db.all(`SELECT h.medication_id, h.action, h.old_stock, h.new_stock, h.timestamp, m.name AS medication_name
       FROM history h JOIN medications m ON m.id = h.medication_id AND m.user_id = h.user_id WHERE h.user_id = ? ORDER BY h.timestamp DESC, h.id DESC`, [req.user.id]);
     const stock_deductions = await db.all('SELECT medication_id, slot, scheduled_for FROM stock_deductions WHERE user_id = ?', [req.user.id]);
@@ -106,10 +119,12 @@ async function importData(req, res) {
       const anchor = validation.legacy ? validation.exportDate || now : med.scheduler_anchor_at;
       const inserted = await db.run(`INSERT INTO medications(user_id,name,dosage_morning,dosage_noon,dosage_evening,
         tablets_per_package,current_stock,warning_threshold_days,interval_days,dosage_per_interval,next_due_at,
-        created_at,updated_at,last_stock_measured_at,scheduler_anchor_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        created_at,updated_at,last_stock_measured_at,scheduler_anchor_at,replenishment_stage,replenishment_dismissed_at_status)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [userId, med.name, med.dosage_morning, med.dosage_noon, med.dosage_evening, med.tablets_per_package,
         med.current_stock, med.warning_threshold_days, med.interval_days, med.dosage_per_interval, med.next_due_at,
-        med.created_at || now, med.updated_at || now, med.last_stock_measured_at || now, anchor]);
+        med.created_at || now, med.updated_at || now, med.last_stock_measured_at || now, anchor,
+        med.replenishment_stage, med.replenishment_dismissed_at_status]);
       ids.push(inserted.lastID);
     }
     for (const entry of validation.history) await db.run(`INSERT INTO history(medication_id,user_id,action,old_stock,new_stock,timestamp)

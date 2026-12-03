@@ -1,3 +1,4 @@
+const { resetSuggestionAfterChange } = require('../utils/replenishment');
 const { validateMedication } = require('../utils/validation');
 const { getDatabase, enqueueWrite, withTransaction } = require('../config/database');
 
@@ -50,7 +51,7 @@ async function createMedication(userId, data) {
 
 async function updateMedication(id, userId, data, now = new Date()) {
   return withTransaction(async db => {
-    const current = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
+    let current = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
     if (!current) return null;
     const candidate = { ...current, ...data };
     if (candidate.interval_days === 1) {
@@ -64,6 +65,7 @@ async function updateMedication(id, userId, data, now = new Date()) {
     const changesPlan = scheduleFields.some(field => data[field] !== undefined && data[field] !== current[field]);
     if (changesPlan) {
       await require('../services/stockScheduler').settleUser(db, userId, now);
+      current = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
       // Schedule changes apply only after the old plan has been settled.
       data = { ...data, scheduler_anchor_at: now.toISOString() };
       editable.push('scheduler_anchor_at');
@@ -71,13 +73,16 @@ async function updateMedication(id, userId, data, now = new Date()) {
     const fields = editable.filter(field => data[field] !== undefined);
     if (fields.length) await db.run(`UPDATE medications SET ${fields.map(field => `${field} = ?`).join(', ')},
       updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?`, [...fields.map(field => data[field]), id, userId]);
-    return db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
+    const updated = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
+    await resetSuggestionAfterChange(db, current, updated, now);
+    return updated;
   });
 }
 
 /** Atomically books stock and preserves the outcome for retries. */
-async function bookStock(id, userId, { action, amount, key }) {
-  const payload = JSON.stringify([action, amount]);
+async function bookStock(id, userId, { action, amount, key, replenishment }) {
+  // Retain payload equality for clients retrying preexisting operations.
+  const payload = JSON.stringify(replenishment ? [action, amount, replenishment.revision, replenishment.keepOpen] : [action, amount]);
   return withTransaction(async db => {
     if (key !== undefined) {
       const previous = await db.get(`SELECT payload, response, medication_id = ? AS same_medication
@@ -91,6 +96,12 @@ async function bookStock(id, userId, { action, amount, key }) {
     }
     const medication = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [id, userId]);
     if (!medication) return null;
+    if (replenishment && (medication.replenishment_revision !== replenishment.revision ||
+        !['prescription_received', 'ordered'].includes(medication.replenishment_stage))) {
+      const error = new Error('Der Nachschubstatus hat sich geändert. Bitte versuche es erneut.');
+      error.status = 409;
+      throw error;
+    }
     const delta = amount === undefined ? medication.tablets_per_package : amount;
     if (action === 'add_package' && (!Number.isFinite(delta) || delta <= 0)) {
       const error = new Error('Packungsgröße muss größer als 0 sein');
@@ -115,12 +126,18 @@ async function bookStock(id, userId, { action, amount, key }) {
        WHERE id = ? AND user_id = ?`,
       [newStock, action, action, id, userId]
     );
+    if (replenishment) {
+      await db.run(`UPDATE medications SET replenishment_stage = ?, replenishment_revision = replenishment_revision + 1
+        WHERE id = ? AND user_id = ?`, [replenishment.keepOpen ? medication.replenishment_stage : null, id, userId]);
+    }
+    const updated = await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [medication.id, userId]);
+    await resetSuggestionAfterChange(db, medication, updated);
     const historyResult = await db.run(
       'INSERT INTO history (medication_id, user_id, action, old_stock, new_stock) VALUES (?, ?, ?, ?, ?)',
       [id, userId, action, medication.current_stock, newStock]
     );
     const response = {
-      medication: await db.get('SELECT * FROM medications WHERE id = ? AND user_id = ?', [medication.id, userId]),
+      medication: updated,
       history_entry: await db.get('SELECT * FROM history WHERE id = ? AND user_id = ?', [historyResult.lastID, userId])
     };
     if (key !== undefined) {

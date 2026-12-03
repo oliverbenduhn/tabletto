@@ -3,6 +3,7 @@ import Header from '../components/Layout/Header';
 import MedicationList from '../components/Medications/MedicationList';
 import MedicationForm from '../components/Medications/MedicationForm';
 import Modal from '../components/Common/Modal';
+import Replenishment from '../components/Dashboard/Replenishment';
 import StatusDistribution from '../components/Dashboard/StatusDistribution';
 import api from '../services/api';
 import useLiveRefresh from '../hooks/useLiveRefresh';
@@ -89,6 +90,7 @@ function DashboardPage() {
   const [toast, setToast] = useState(null);
   const [statsPulse, setStatsPulse] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [replenishmentModalOpen, setReplenishmentModalOpen] = useState(false);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const formRef = useRef(null);
   const savedView = useRef(null);
@@ -143,7 +145,7 @@ function DashboardPage() {
       .catch(() => setError('Ansicht konnte nicht gespeichert werden.'));
   }, [viewMode, preferencesLoaded]);
 
-  const online = useLiveRefresh(() => fetchMedications(true), isModalOpen);
+  const online = useLiveRefresh(() => fetchMedications(true), isModalOpen || replenishmentModalOpen);
 
   const handleCreateMedication = async form => {
     setIsSubmitting(true);
@@ -292,6 +294,8 @@ function DashboardPage() {
           </div>
           <StatusDistribution counts={statusCounts} />
         </section>
+
+        <Replenishment medications={medications} onChange={() => fetchMedications(true)} onModalChange={setReplenishmentModalOpen} />
 
         <section className="space-y-4">
           <div className="rounded-2xl border border-gray-100 bg-white/90 p-4 shadow-sm sm:p-5">
