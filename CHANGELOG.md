@@ -5,6 +5,14 @@ Alle wichtigen Änderungen an diesem Projekt werden in dieser Datei dokumentiert
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/),
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.10.0](https://github.com/oliverbenduhn/tabletto/compare/v1.9.0...v1.10.0) (2026-12-10)
+
+
+### Features
+
+* add notes to medications ([14dc63c](https://github.com/oliverbenduhn/tabletto/commit/14dc63ced6b136e70d328a1716c67e6af9fe5bef))
+* add the Tabletto Leitstand interface ([25ce378](https://github.com/oliverbenduhn/tabletto/commit/25ce37867eb260e8897a23aafa0371cd4c329a05))
+
 ## [1.9.0](https://github.com/oliverbenduhn/tabletto/compare/v1.8.3...v1.9.0) (2026-12-03)
 
 
