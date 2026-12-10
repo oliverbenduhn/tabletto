@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import deLocale from '@fullcalendar/core/locales/de';
-import Header from '../components/Layout/Header';
 import api from '../services/api';
 import useLiveRefresh from '../hooks/useLiveRefresh';
 import DataFreshness from '../components/Common/DataFreshness';
+import MedicationStatus from '../components/Medications/MedicationStatus';
+import { depletionDay } from '../utils/depletionDate';
 
 function localDateString(date) {
   const year = date.getFullYear();
@@ -19,6 +20,14 @@ function localDateString(date) {
 
 function CalendarPage() {
   const navigate = useNavigate();
+  const route = useLocation();
+  const viewState = useOutletContext();
+  const initialDate = useRef(viewState.current[route.key]?.date);
+  const initialScroll = useRef(viewState.current[route.key]?.scroll);
+  useEffect(() => {
+    if (initialScroll.current === undefined) window.scrollTo(0, 0);
+  }, []);
+
   const [medications, setMedications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,101 +103,53 @@ function CalendarPage() {
       .filter(med => med.depletion_date)
       // Sortiere nach days_remaining (aufsteigend) - kritischste zuerst
       .sort((a, b) => (a.days_remaining ?? 999) - (b.days_remaining ?? 999))
-      .map(med => {
-        const depletionDate = new Date(med.depletion_date);
-        depletionDate.setHours(0, 0, 0, 0);
-
-        const startDate = new Date(depletionDate);
-
-        // FullCalendar treats all-day event ends as exclusive. Adding one day
-        // keeps the medication visible through its calculated depletion date.
-        const endDate = new Date(depletionDate);
-        endDate.setDate(endDate.getDate() + 1);
-
-        // Farbe basierend auf Dringlichkeit
-        let backgroundColor, borderColor, textColor;
-        const daysRemaining = med.days_remaining || 0;
-
-        if (med.warning_status === 'critical') {
-          backgroundColor = '#dc2626'; // red-600
-          borderColor = '#991b1b'; // red-800
-          textColor = '#ffffff';
-        } else if (med.warning_status === 'warning') {
-          backgroundColor = '#fbbf24'; // amber-400
-          borderColor = '#f59e0b'; // amber-500
-          textColor = '#78350f'; // amber-900
-        } else {
-          backgroundColor = '#10b981'; // green-500
-          borderColor = '#059669'; // green-600
-          textColor = '#ffffff';
+      .map(med => ({
+        id: String(med.id),
+        title: med.name,
+        start: depletionDay(med.depletion_date),
+        allDay: true,
+        url: `/medication/${med.id}`,
+        classNames: ['workplace-calendar-event'],
+        daysRemaining: med.days_remaining,
+        extendedProps: {
+          warningStatus: med.warning_status,
+          daysRemaining: med.days_remaining,
+          depletionDate: depletionDay(med.depletion_date)
         }
-
-        return {
-          id: med.id.toString(),
-          title: med.name,
-          start: localDateString(startDate),
-          end: localDateString(endDate),
-          backgroundColor,
-          borderColor,
-          textColor,
-          daysRemaining: med.days_remaining || 0,
-          extendedProps: {
-            medication: med,
-            daysRemaining: med.days_remaining,
-            currentStock: med.current_stock,
-            dailyConsumption: med.daily_consumption,
-            depletionDate: localDateString(depletionDate)
-          }
-        };
-      });
+      }));
   }, [medications]);
 
   const handleEventClick = (info) => {
-    const medId = info.event.id;
-    navigate(`/medication/${medId}`);
+    if (info.jsEvent.metaKey || info.jsEvent.ctrlKey || info.jsEvent.shiftKey || info.jsEvent.altKey) return;
+    info.jsEvent.preventDefault();
+    viewState.current[route.key] = { date: localDateString(info.view.calendar.getDate()), scroll: window.scrollY };
+    navigate(`/medication/${info.event.id}`, { state: { medicationOrigin: route.key } });
   };
 
   if (loading) {
-    return (
-      <>
-        <Header />
-        <div className="flex min-h-screen items-center justify-center">
-          <div className="text-center">
-            <div className="mb-4 text-4xl">⏳</div>
-            <p className="text-gray-600">Lade Kalender...</p>
-          </div>
-        </div>
-      </>
-    );
+    return <main className="workplace-main"><p role="status">Kalender wird geladen …</p></main>;
   }
 
   return (
-    <>
-      <Header />
-      <div className="mx-auto max-w-7xl px-4 py-8">
-        <DataFreshness updatedAt={updatedAt} online={online} />
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">Medikamenten-Kalender</h1>
-          <p className="mt-2 text-gray-600">
-            Prognose, wann deine aktuellen Medikamentenbestände voraussichtlich aufgebraucht sind
-          </p>
+    <main className="workplace-main workplace-calendar">
+      <header className="workplace-heading">
+        <div>
+          <h1>Medikamenten-Kalender</h1>
+          <p>Voraussichtliche Leerstände auf Basis deiner Medikamentenbestände.</p>
         </div>
-
-        {error && (
-          <div className="mb-6 rounded-lg bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+      </header>
+      <DataFreshness updatedAt={updatedAt} online={online} />
+      {error && <p className="workplace-alert" role="alert">{error}</p>}
+      <div className="calendar-surface">
           <FullCalendar
             ref={calendarRef}
             plugins={[dayGridPlugin, listPlugin, interactionPlugin]}
             initialView={calendarView}
+            initialDate={initialDate.current}
             headerToolbar={{
-              left: isMobile ? 'prev,next' : 'prev,next today',
+              left: 'prev,next today',
               center: 'title',
-              right: isMobile ? 'listMonth' : 'dayGridMonth,listMonth'
+              right: 'dayGridMonth,listMonth'
             }}
             locale={deLocale}
             buttonIcons={false}
@@ -213,66 +174,41 @@ function CalendarPage() {
             fixedWeekCount={false}
             showNonCurrentDates={false}
             datesSet={(arg) => {
+              if (initialScroll.current !== undefined) {
+                window.scrollTo(0, initialScroll.current);
+                initialScroll.current = undefined;
+              }
               if (preferencesLoaded && arg.view.type !== calendarView) {
                 setCalendarView(arg.view.type);
               }
             }}
-            eventContent={(arg) => {
-              const { daysRemaining } = arg.event.extendedProps;
-              const isListView = arg.view?.type?.startsWith('list');
-
+            eventContent={arg => {
+              const { daysRemaining, depletionDate, warningStatus } = arg.event.extendedProps;
+              const isList = arg.view.type.startsWith('list');
+              // With custom eventContent, FullCalendar's list view delegates
+              // its default anchor to the renderer. Day grid supplies its own.
+              const EventBody = isList ? 'a' : 'span';
               return (
-                <div className="fc-event-main-frame" style={{ padding: isMobile ? '1px 3px' : '2px 4px' }}>
-                  <div className="fc-event-title-container">
-                    <div className="fc-event-title fc-sticky" style={{ fontWeight: 600, fontSize: isMobile ? '11px' : '12px' }}>
-                      {arg.event.title}
-                    </div>
-                  </div>
-                  <div
-                    className="js-remaining-text"
-                    data-depletion-date={arg.event.extendedProps.depletionDate}
-                    style={{ fontSize: isMobile ? '9px' : '10px', opacity: 0.9, marginTop: isMobile ? '1px' : '2px' }}
-                  >
-                    {isListView ? `Voraussichtlich leer in ${Math.max(0, Math.round(daysRemaining))} Tagen` : 'Voraussichtlich leer'}
-                  </div>
-                </div>
+                <EventBody className="calendar-event-content" href={isList ? arg.event.url : undefined}>
+                  <strong>{arg.event.title}</strong>
+                  <MedicationStatus status={warningStatus} />
+                  <span className="js-remaining-text" data-depletion-date={depletionDate}>
+                    {isList ? `Voraussichtlich leer in ${Math.max(0, Math.round(daysRemaining))} Tagen` : 'Voraussichtlich leer'}
+                  </span>
+                </EventBody>
               );
             }}
-            dayMaxEvents={false}
+            dayMaxEvents={isMobile ? 2 : false}
+            windowResizeDelay={100}
           />
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-lg bg-red-50 p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-4 w-4 rounded bg-red-600"></div>
-              <div>
-                <p className="font-semibold text-red-900">Kritisch</p>
-                <p className="text-sm text-red-700">Unter deiner Warngrenze</p>
-              </div>
-            </div>
-          </div>
-          <div className="rounded-lg bg-amber-50 p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-4 w-4 rounded bg-amber-400"></div>
-              <div>
-                <p className="font-semibold text-amber-900">Warnung</p>
-                <p className="text-sm text-amber-700">Weniger als 14 Tage</p>
-              </div>
-            </div>
-          </div>
-          <div className="rounded-lg bg-green-50 p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-4 w-4 rounded bg-green-500"></div>
-              <div>
-                <p className="font-semibold text-green-900">Stabil</p>
-                <p className="text-sm text-green-700">Mindestens 14 Tage</p>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className="calendar-legend">
+        <p><MedicationStatus status="critical" /> Unter der individuellen Warngrenze</p>
+        <p><MedicationStatus status="warning" /> Unter 14 Tagen oberhalb der Warngrenze</p>
+        <p><MedicationStatus status="good" /> Ausreichende Reichweite</p>
       </div>
-    </>
+    </main>
   );
 }
 

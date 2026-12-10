@@ -1,4 +1,4 @@
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import api from '../../services/api';
 import Menu from '../Common/Menu';
@@ -8,8 +8,7 @@ import { getCurrentUser } from '../../services/auth';
 
 function Header() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const user = getCurrentUser() || {};
+  const user = getCurrentUser();
   const [showImportExport, setShowImportExport] = useState(false);
 
   const handleLogout = async () => {
@@ -17,113 +16,38 @@ function Header() {
     navigate('/login');
   };
 
-  const handleImportSuccess = () => {
-    setShowImportExport(false);
-    window.location.reload();
-  };
-
-  const initials = user.email ? user.email.charAt(0).toUpperCase() : '?';
-
-  const isCalendarPage = location.pathname === '/calendar';
-  const isDashboardPage = location.pathname === '/dashboard';
-  const isSettingsPage = location.pathname === '/settings';
-
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:gap-4 sm:py-4">
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link to="/dashboard" className="flex min-h-11 items-center gap-2 text-lg font-semibold text-blue-600 sm:text-xl">
-              <span>Tabletto</span>
-              <span className="hidden text-xs font-normal text-gray-400 sm:inline">v{packageJson.version}</span>
-            </Link>
-            <nav className="hidden gap-2 sm:flex">
-              <Link
-                to="/dashboard"
-                className={`flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-medium transition ${
-                  isDashboardPage
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                Dashboard
-              </Link>
-              <Link
-                to="/calendar"
-                className={`flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-medium transition ${
-                  isCalendarPage
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                Kalender
-              </Link>
-              <Link
-                to="/settings"
-                className={`flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-medium transition ${
-                  isSettingsPage
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                Einstellungen
-              </Link>
-            </nav>
-          </div>
-          <div className="flex flex-1 items-center justify-end gap-3 text-sm text-gray-600 sm:flex-none">
-            <div className="flex items-center gap-3">
-              <span className="hidden text-gray-500 sm:inline">{user.email}</span>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-base font-semibold text-blue-600">
-                {initials}
-              </div>
-            </div>
-            <Menu
-              trigger={
-                <button
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-gray-600 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  aria-label="Hauptmenü öffnen"
-                  aria-haspopup="menu"
-                >
-                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                  </svg>
-                </button>
-              }
-            >
-              <Menu.Item
-                icon="📊"
-                label="Dashboard"
-                onClick={() => navigate('/dashboard')}
-              />
-              <Menu.Item
-                icon="📅"
-                label="Kalender"
-                onClick={() => navigate('/calendar')}
-              />
-              <Menu.Item
-                icon="⚙️"
-                label="Einstellungen"
-                onClick={() => navigate('/settings')}
-              />
-              <Menu.Item
-                icon="📦"
-                label="Import / Export"
-                onClick={() => setShowImportExport(true)}
-              />
-              <Menu.Item
-                icon="🚪"
-                label="Logout"
-                onClick={handleLogout}
-                danger
-              />
-            </Menu>
-          </div>
+      <header className="workplace-header">
+        <Link to="/dashboard" className="workplace-wordmark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M3 4h18v16H3zM6 8h12M6 12h12M6 16h8" />
+          </svg>
+          Tabletto
+        </Link>
+        <nav aria-label="Hauptnavigation" className="workplace-nav">
+          <NavLink to="/dashboard">Bestand</NavLink>
+          <NavLink to="/replenishment">Nachschub</NavLink>
+          <NavLink to="/calendar">Kalender</NavLink>
+        </nav>
+        <div className="workplace-account">
+          <NavLink to="/settings" className="workplace-settings">Einstellungen</NavLink>
+          <Menu trigger={<button className="workplace-menu" aria-label="Hauptmenü öffnen" aria-haspopup="menu">
+            <span aria-hidden="true">{user?.email?.charAt(0).toUpperCase() || 'T'}</span>
+          </button>}>
+            <p className="workplace-account-caption">{user?.email}<small>Tabletto {packageJson.version}</small></p>
+            <Menu.Item label="Dashboard" onClick={() => navigate('/dashboard')} />
+            <Menu.Item label="Kalender" onClick={() => navigate('/calendar')} />
+            <Menu.Item label="Einstellungen" onClick={() => navigate('/settings')} />
+            <Menu.Item label="Import / Export" onClick={() => setShowImportExport(true)} />
+            <Menu.Item label="Logout" onClick={handleLogout} danger />
+          </Menu>
         </div>
       </header>
       <ImportExportDialog
         isOpen={showImportExport}
         onClose={() => setShowImportExport(false)}
-        onImportSuccess={handleImportSuccess}
+        onImportSuccess={() => window.location.reload()}
       />
     </>
   );

@@ -314,3 +314,70 @@ test('Neue Dialoge und Kalender bleiben auf schmalen Viewports bedienbar', async
     await expect(page.getByRole('dialog')).toBeHidden();
   }
 });
+
+test('Leitstand erhält Filter beim Rückweg und zeigt Buchungen außerhalb der Auswahl an', async ({ page, request }, testInfo) => {
+  const { headers } = await session(page, request);
+  const items = [
+    { name: 'Fällig in 3 Tagen', dosage_morning: 1, current_stock: 3 },
+    { name: 'Fällig in 35 Tagen', dosage_morning: 1, current_stock: 35 },
+    { name: 'Ohne Verbrauch', dosage_morning: 0, current_stock: 16 }
+  ];
+  for (const item of items) {
+    const response = await request.post('/api/medications', { headers, data: { ...item, tablets_per_package: 30 } });
+    expect(response.status()).toBe(201);
+  }
+  expect((await request.put('/api/user/preferences', { headers, data: { dashboardView: 'list' } })).ok()).toBeTruthy();
+
+  await page.goto('/dashboard');
+  const inventory = page.getByRole('region', { name: 'Medikamentenbestand' });
+  const upcoming = inventory.getByRole('listitem').filter({ hasText: 'Fällig in 35 Tagen' });
+  const early = inventory.getByRole('link', { name: 'Fällig in 3 Tagen' });
+  await expect(early).toBeVisible();
+
+  if (testInfo.project.name === 'desktop-chromium') {
+    await expect(upcoming.locator('.stock-later')).not.toHaveText('–');
+    await expect(upcoming.locator('.stock-timeline-marker')).toHaveCount(0);
+    await inventory.getByRole('button', { name: '56 Tage' }).click();
+    await expect(upcoming.locator('.stock-later')).toHaveText('–');
+    await expect(upcoming.locator('.stock-timeline-marker')).toBeVisible();
+    await snapshot(page, testInfo, 'leitstand-zeitachse');
+    await expect(inventory.getByRole('listitem').filter({ hasText: 'Ohne Verbrauch' }).locator('.stock-timeline-caption')).toHaveText('Keine Leerstandsprognose');
+  }
+
+  await inventory.getByRole('button', { name: /Kritisch/ }).click();
+  await early.click();
+  const inspector = page.getByRole('region', { name: 'Ausgewähltes Medikament' });
+  if (testInfo.project.name === 'desktop-chromium') {
+    await inspector.getByRole('link', { name: /Medikament öffnen/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Fällig in 3 Tagen', exact: true, level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: /Zurück/ }).click();
+  await expect(inventory.getByRole('button', { name: /Kritisch/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(early).toBeVisible();
+  await expect(upcoming).toHaveCount(0);
+
+  if (testInfo.project.name === 'desktop-chromium') {
+    await inspector.getByRole('button', { name: 'Packung hinzufügen' }).click();
+    const booking = page.getByRole('dialog', { name: 'Packung hinzufügen' });
+    await booking.getByLabel('Packungsgröße (Tabletten)').fill('30');
+    await booking.getByRole('button', { name: 'Bestätigen' }).click();
+    await expect(page.getByText('Packung wurde hinzugefügt.')).toBeVisible();
+    await expect(page.getByText(/Ausgewähltes Medikament durch Suche oder Filter ausgeblendet/)).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'Bestand setzen' })).toHaveCount(0);
+  }
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Kalender' }).click();
+  const calendarEntry = page.getByRole('link', { name: /Fällig in 35 Tagen/ });
+  await expect(page.getByRole('button', { name: 'Liste', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Liste', exact: true }).click();
+  for (let month = 0; month < 2 && !(await calendarEntry.count()); month++) {
+    await page.locator('.fc-next-button').click();
+  }
+  await expect(calendarEntry).toBeVisible();
+  const displayedMonth = await page.locator('.fc-toolbar-title').innerText();
+  await calendarEntry.click();
+  await expect(page.getByRole('heading', { name: 'Fällig in 35 Tagen', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: /Zurück/ }).click();
+  await expect(page.locator('.fc-toolbar-title')).toHaveText(displayedMonth);
+  await expect(calendarEntry).toBeVisible();
+
+});

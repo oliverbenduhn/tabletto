@@ -1,9 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getCurrentUser } from '../../services/auth';
 import { clearStockBooking, newStockOperationKey, readStockBooking, saveStockBooking, stockBookingKey } from '../../utils/pendingStockBooking';
 import Button from '../Common/Button';
 import Modal from '../Common/Modal';
+import Menu from '../Common/Menu';
+import MedicationStatus from '../Medications/MedicationStatus';
+import { formatDepletionDate } from '../../utils/depletionDate';
 
 const stageLabels = {
   planned: 'Rezept besorgen',
@@ -26,13 +29,13 @@ function Checkbox({ children, className = '', ...props }) {
   );
 }
 
-function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange }) {
-  const titleId = useId();
+function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange,
+  detailLinkState, onOpenDetail, initialView, onViewChange }) {
   const bookingKey = stockBookingKey(getCurrentUser()?.id, 'replenishment');
   const [pending, setPending] = useState(() => readStockBooking(bookingKey));
-  const [selected, setSelected] = useState([]);
-  const [showHidden, setShowHidden] = useState(false);
-  const [showAdditional, setShowAdditional] = useState(false);
+  const [selected, setSelected] = useState(initialView?.selected ?? []);
+  const [showHidden, setShowHidden] = useState(initialView?.showHidden ?? false);
+  const [showAdditional, setShowAdditional] = useState(initialView?.showAdditional ?? false);
   const [booking, setBooking] = useState(null);
   const [amount, setAmount] = useState('');
   const [keepOpen, setKeepOpen] = useState(false);
@@ -40,6 +43,11 @@ function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange
   const inFlight = useRef(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [feedbackMedication, setFeedbackMedication] = useState(null);
+
+  useEffect(() => {
+    onViewChange?.({ showHidden, showAdditional, selected });
+  }, [showHidden, showAdditional, selected]);
 
   const open = medications.filter(med => med.replenishment_stage).sort(byDepletion);
   const suggested = medications.filter(med => !med.replenishment_stage && med.warning_status !== 'good').sort(byDepletion);
@@ -61,6 +69,7 @@ function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange
     setBusy(true);
     setError('');
     setFeedback('');
+    setFeedbackMedication(null);
     try {
       await operation();
     } catch (err) {
@@ -125,12 +134,14 @@ function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange
           if (err.status !== 400) {
             closeBooking();
           }
+          throw err;
         }
-        throw err;
+        throw new Error('Buchungsstatus unklar. Wiederhole dieselbe Packungsbuchung.');
       }
       clearStockBooking(bookingKey);
       setPending(null);
       closeBooking();
+      setFeedbackMedication(operation.id);
       setFeedback('Packung wurde hinzugefügt.');
     });
   }
@@ -143,12 +154,17 @@ function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange
     const stage = med.replenishment_stage;
     const selectable = !stage || stage === 'planned';
     return (
-      <li key={med.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <li key={med.id} className="supply-entry">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <Link to={`/medication/${med.id}`} className="inline-flex min-h-11 items-center break-words [overflow-wrap:anywhere] font-semibold text-blue-700 underline-offset-2 hover:underline">{med.name}</Link>
-          <span className="text-sm text-slate-700">Reichweite {med.days_remaining == null ? 'unbegrenzt' : `${number.format(med.days_remaining)} Tage`}</span>
+          <Link to={`/medication/${med.id}`} state={detailLinkState} onClick={onOpenDetail} className="workplace-link">{med.name}</Link>
+          <MedicationStatus status={med.warning_status} />
+          <span className="supply-reach">Reichweite {med.days_remaining == null ? 'unbegrenzt' : `${number.format(med.days_remaining)} Tage`}</span>
         </div>
-        {stage && <p className="text-sm font-medium text-slate-700">{stageLabels[stage]}</p>}
+        <p className="supply-date">{formatDepletionDate(med.depletion_date)}</p>
+        {feedback && feedbackMedication === med.id && stage && <p role="status" className="workplace-feedback">{feedback}</p>}
+        {pending?.id === med.id && !booking && <Button type="button" disabled={busy} onClick={() => showBooking(med, pending)}>
+          Packungsbuchung erneut versuchen
+        </Button>}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {selectable && (
             <Checkbox
@@ -166,65 +182,81 @@ function Replenishment({ medications, onAction, onBook, onRefresh, onModalChange
           {group === 'suggested' && actionButton('Vorschlag ausblenden', 'hide', med)}
           {group === 'hidden' && actionButton('Vorschlag wieder anzeigen', 'restore', med)}
           {stage === 'prescription_received' && actionButton('Bei der Apotheke bestellt', 'order', med)}
-          {stage === 'prescription_received' && actionButton('Rezepterhalt zurücknehmen', 'undo_prescription', med)}
-          {stage === 'ordered' && actionButton('Bestellung zurücksetzen', 'undo_order', med)}
           {['prescription_received', 'ordered'].includes(stage) &&
             <Button type="button" disabled={busy || Boolean(pending)} onClick={() => showBooking(med)}>Packung hinzufügen</Button>}
-          {stage && actionButton('Besorgung beenden', 'finish', med)}
+          {stage && <Menu trigger={<button type="button" className="workplace-button" disabled={busy} aria-haspopup="menu">Weitere Aktionen</button>}>
+            {stage === 'prescription_received' && <Menu.Item label="Rezepterhalt zurücknehmen" onClick={() => apply('undo_prescription', [med])} />}
+            {stage === 'ordered' && <Menu.Item label="Bestellung zurücksetzen" onClick={() => apply('undo_order', [med])} />}
+            <Menu.Item label="Besorgung beenden" onClick={() => apply('finish', [med])} />
+          </Menu>}
         </div>
       </li>
     );
   }
 
-  if (!medications.length && !pending) return null;
   const pendingMed = pending && medications.find(med => med.id === pending.id);
+  const feedbackMed = medications.find(med => med.id === feedbackMedication);
+  const pendingInList = pendingMed && (open.includes(pendingMed) || visible.includes(pendingMed)
+    || (showHidden && hidden.includes(pendingMed)) || (showAdditional && additional.includes(pendingMed)));
   return (
-    <section aria-labelledby={titleId} className="space-y-4 rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm sm:p-5">
-      <h2 id={titleId} className="text-xl font-semibold text-gray-900">Nachschub</h2>
-      {feedback && <p role="status" className="text-sm text-emerald-700">{feedback}</p>}
-      {error && !booking && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-      {pending && !booking && (
-        <Button type="button" disabled={busy} onClick={() => showBooking(pendingMed || { id: pending.id }, pending)}>
-          Packungsbuchung erneut versuchen
-        </Button>
-      )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div>
-          <h3 className="mb-2 font-semibold">Offene Besorgungen</h3>
-          {open.length ? <ul className="space-y-2">{open.map(med => row(med, 'open'))}</ul> : <p className="text-sm text-slate-600">Keine offenen Besorgungen.</p>}
-        </div>
-        <div>
-          <h3 className="mb-2 font-semibold">Neue Vorschläge</h3>
-          {visible.length ? <ul className="space-y-2">{visible.map(med => row(med, 'suggested'))}</ul> : <p className="text-sm text-slate-600">Keine neuen Vorschläge.</p>}
-          {hidden.length > 0 && (
-            <>
-              <Button type="button" variant="ghost" aria-expanded={showHidden} onClick={() => {
-                if (showHidden) setSelected(ids => ids.filter(id => !hidden.some(med => med.id === id)));
-                setShowHidden(!showHidden);
-              }}>
-                {showHidden ? 'Ausgeblendete Vorschläge schließen' : 'Ausgeblendete Vorschläge anzeigen'}
-              </Button>
-              {showHidden && <ul aria-label="Ausgeblendete Vorschläge" className="space-y-2">{hidden.map(med => row(med, 'hidden'))}</ul>}
-            </>
-          )}
-        </div>
-      </div>
-      {additional.length > 0 && (
-        <div>
-          <Button type="button" variant="ghost" aria-expanded={showAdditional} onClick={() => {
-            if (showAdditional) setSelected(ids => ids.filter(id => !additional.some(med => med.id === id)));
-            setShowAdditional(!showAdditional);
-          }}>
-            {showAdditional ? 'Weitere Medikamente ausblenden' : 'Weitere Medikamente anzeigen'}
+    <section aria-label="Nachschub" className="supply-board">
+      {feedback && !feedbackMed?.replenishment_stage && <p role="status" className="workplace-feedback">
+        {feedbackMed && <strong>{feedbackMed.name} · </strong>}<span>{feedback}</span>
+      </p>}
+      {error && !booking && <p role="alert" className="workplace-alert">{error}</p>}
+      {pending && !booking && !pendingInList && (
+        <div className="workplace-alert">
+          {pendingMed && <p>{pendingMed.name} · Buchungsstatus unklar</p>}
+          <Button type="button" disabled={busy} onClick={() => showBooking(pendingMed || { id: pending.id }, pending)}>
+            Packungsbuchung erneut versuchen
           </Button>
-          {showAdditional && <ul aria-label="Weitere Medikamente" className="space-y-2">{additional.map(med => row(med, 'additional'))}</ul>}
         </div>
       )}
       {selection.length > 0 && (
-        <Button type="button" disabled={busy} onClick={() => apply('receive_prescription', selection)}>
-          Rezept erhalten ({selection.length})
-        </Button>
+        <div className="supply-selection">
+          <span>{selection.length} ausgewählt</span>
+          <Button type="button" disabled={busy} onClick={() => apply('receive_prescription', selection)}>
+            Rezept erhalten ({selection.length})
+          </Button>
+        </div>
       )}
+      <h2>Offene Besorgungen</h2>
+      <div className="supply-stages">
+        {Object.entries(stageLabels).map(([stage, label]) => {
+          const items = open.filter(med => med.replenishment_stage === stage);
+          return <section className="supply-column" key={stage}>
+            <h3>{label} <span>{items.length}</span></h3>
+            {items.length > 0 ? <ul>{items.map(med => row(med, 'open'))}</ul> : <p className="workplace-empty">Keine offenen Einträge.</p>}
+          </section>;
+        })}
+      </div>
+      <section className="supply-proposals">
+        <h2>Vorschläge</h2>
+        <h3>Neue Vorschläge</h3>
+        {visible.length ? <ul>{visible.map(med => row(med, 'suggested'))}</ul> : <p className="workplace-empty">Keine neuen Vorschläge.</p>}
+        {hidden.length > 0 && (
+          <>
+            <Button type="button" variant="ghost" aria-expanded={showHidden} onClick={() => {
+              if (showHidden) setSelected(ids => ids.filter(id => !hidden.some(med => med.id === id)));
+              setShowHidden(!showHidden);
+            }}>
+              {showHidden ? 'Ausgeblendete Vorschläge schließen' : 'Ausgeblendete Vorschläge anzeigen'}
+            </Button>
+            {showHidden && <ul aria-label="Ausgeblendete Vorschläge">{hidden.map(med => row(med, 'hidden'))}</ul>}
+          </>
+        )}
+        {additional.length > 0 && (
+          <>
+            <Button type="button" variant="ghost" aria-expanded={showAdditional} onClick={() => {
+              if (showAdditional) setSelected(ids => ids.filter(id => !additional.some(med => med.id === id)));
+              setShowAdditional(!showAdditional);
+            }}>
+              {showAdditional ? 'Weitere Medikamente ausblenden' : 'Weitere Medikamente anzeigen'}
+            </Button>
+            {showAdditional && <ul aria-label="Weitere Medikamente">{additional.map(med => row(med, 'additional'))}</ul>}
+          </>
+        )}
+      </section>
       {booking && (
         <Modal isOpen title="Packung hinzufügen" onClose={() => { if (!busy) closeBooking(); }}>
           <form onSubmit={book} className="space-y-3">

@@ -60,7 +60,7 @@ function Modal({ isOpen, onClose, title, children }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       onClick={handleBackdropClick}
     >
       <div
@@ -70,13 +70,13 @@ function Modal({ isOpen, onClose, title, children }) {
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3 sm:px-6 sm:py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900 sm:text-xl">
             {title}
           </h2>
           <button
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="flex h-11 w-11 items-center justify-center rounded-sm text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             aria-label="Schließen"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">

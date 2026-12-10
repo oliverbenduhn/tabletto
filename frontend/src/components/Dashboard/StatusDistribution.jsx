@@ -1,46 +1,20 @@
-const STATUS_META = [
-  { id: 'good', label: 'Stabil', barColor: 'bg-emerald-400/80', dotColor: 'bg-emerald-400' },
-  { id: 'warning', label: 'Warnung', barColor: 'bg-amber-400/80', dotColor: 'bg-amber-400' },
-  { id: 'critical', label: 'Kritisch', barColor: 'bg-rose-400/80', dotColor: 'bg-rose-400' }
-];
+import MedicationStatus, { STATUS_LABELS } from '../Medications/MedicationStatus';
 
-function StatusDistribution({ counts }) {
-  const total = counts.total || 0;
-
-  if (!total) {
-    return null;
-  }
+export default function StatusDistribution({ counts, medications }) {
+  if (!counts.total) return null;
+  const ranges = medications.map(med => med.days_remaining).filter(Number.isFinite);
+  const average = ranges.length ? Math.round(ranges.reduce((sum, days) => sum + days, 0) / ranges.length) : null;
 
   return (
-    <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-      <div className="flex items-center justify-between text-xs uppercase tracking-wide text-slate-500">
-        <span>Statusverteilung</span>
-        <span>{total} Einträge</span>
-      </div>
-      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-white shadow-inner">
-        {STATUS_META.map(meta => {
-          const value = counts[meta.id] || 0;
-          if (!value) return null;
-          return (
-            <div
-              key={meta.id}
-              className={`h-full ${meta.barColor}`}
-              style={{ flexGrow: value, flexBasis: 0 }}
-            />
-          );
-        })}
-      </div>
-      <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
-        {STATUS_META.map(meta => (
-          <div key={meta.id} className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
-            <span className="font-medium text-slate-700">{counts[meta.id] || 0}</span>
-            <span className="text-slate-400">{meta.label}</span>
-          </div>
+    <section className="stock-summary" aria-label="Statusverteilung">
+      <span>{counts.total} Medikamente</span>
+      <span className="stock-summary-bar" aria-hidden="true">
+        {Object.keys(STATUS_LABELS).filter(status => counts[status]).map(status => (
+          <i key={status} data-status={status} style={{ flexGrow: counts[status] }} />
         ))}
-      </div>
-    </div>
+      </span>
+      {Object.keys(STATUS_LABELS).map(status => <span key={status}><MedicationStatus status={status} /> {counts[status]}</span>)}
+      <span>Ø Reichweite <strong>{average === null ? '–' : `${average} Tage`}</strong></span>
+    </section>
   );
 }
-
-export default StatusDistribution;

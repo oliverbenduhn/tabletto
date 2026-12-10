@@ -31,7 +31,7 @@ function Login() {
   };
 
   return (
-    <div className="max-w-md rounded-lg bg-white p-8 shadow">
+    <div className="w-full max-w-md rounded-sm border border-gray-100 bg-white p-6 sm:p-8">
       <h1 className="mb-6 text-2xl font-semibold text-gray-800">Anmelden</h1>
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <Input label="E-Mail" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} required />

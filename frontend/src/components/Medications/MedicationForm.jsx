@@ -179,48 +179,6 @@ const MedicationForm = forwardRef(function MedicationForm({ onSubmit, isSubmitti
         placeholder="z. B. Ibuprofen 600"
         required
       />
-      {form.interval_days === 1 && <div className="grid gap-4 sm:grid-cols-3">
-        <Input
-          label="Dosierung morgens"
-          name="dosage_morning"
-          type="number"
-          min="0"
-          step="0.5"
-          value={form.dosage_morning}
-          onChange={handleChange}
-        />
-        <Input
-          label="Dosierung mittags"
-          name="dosage_noon"
-          type="number"
-          min="0"
-          step="0.5"
-          value={form.dosage_noon}
-          onChange={handleChange}
-        />
-        <Input
-          label="Dosierung abends"
-          name="dosage_evening"
-          type="number"
-          min="0"
-          step="0.5"
-          value={form.dosage_evening}
-          onChange={handleChange}
-        />
-      </div>}
-      {form.interval_days === 1 && <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-        <span className="font-semibold text-gray-600">Schnellwahl:</span>
-        {dosagePresets.map(preset => (
-          <button
-            type="button"
-            key={preset}
-            onClick={() => applyPreset(preset)}
-            className="min-h-11 rounded-full border border-blue-100 px-3 py-2 text-blue-600 transition hover:bg-blue-50"
-          >
-            {preset} Tabletten
-          </button>
-        ))}
-      </div>}
       <div className="rounded-2xl border border-dashed border-purple-100 bg-purple-50/40 p-4">
         <p className="text-sm font-medium text-gray-800">Einnahme-Intervall</p>
         <p className="text-xs text-gray-500 mb-3">Wie oft wird das Medikament genommen?</p>
@@ -283,6 +241,48 @@ const MedicationForm = forwardRef(function MedicationForm({ onSubmit, isSubmitti
           </div>
         )}
       </div>
+      {form.interval_days === 1 && <div className="grid gap-4 sm:grid-cols-3">
+        <Input
+          label="Dosierung morgens"
+          name="dosage_morning"
+          type="number"
+          min="0"
+          step="0.5"
+          value={form.dosage_morning}
+          onChange={handleChange}
+        />
+        <Input
+          label="Dosierung mittags"
+          name="dosage_noon"
+          type="number"
+          min="0"
+          step="0.5"
+          value={form.dosage_noon}
+          onChange={handleChange}
+        />
+        <Input
+          label="Dosierung abends"
+          name="dosage_evening"
+          type="number"
+          min="0"
+          step="0.5"
+          value={form.dosage_evening}
+          onChange={handleChange}
+        />
+      </div>}
+      {form.interval_days === 1 && <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+        <span className="font-semibold text-gray-600">Schnellwahl:</span>
+        {dosagePresets.map(preset => (
+          <button
+            type="button"
+            key={preset}
+            onClick={() => applyPreset(preset)}
+            className="min-h-11 rounded-full border border-blue-100 px-3 py-2 text-blue-600 transition hover:bg-blue-50"
+          >
+            {preset} Tabletten
+          </button>
+        ))}
+      </div>}
       <Input
         label="Tabletten/Dosen pro Packung"
         name="tablets_per_package"
@@ -350,7 +350,7 @@ const MedicationForm = forwardRef(function MedicationForm({ onSubmit, isSubmitti
         </div>
       </div>}
       {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-600">{error}</p>}
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-24 mt-2 border-t border-gray-100 bg-white/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:m-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-24 mt-2 border-t border-gray-100 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:m-0 sm:border-0 sm:bg-transparent sm:p-0">
       <Button type="submit" disabled={isSubmitting} className="w-full justify-center">
         {isSubmitting ? (
           <span className="flex items-center gap-2">

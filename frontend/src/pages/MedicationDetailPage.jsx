@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import Header from '../components/Layout/Header';
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import MedicationDetail from '../components/Medications/MedicationDetail';
 import MedicationForm from '../components/Medications/MedicationForm';
+import { formatReach } from '../components/Medications/MedicationCard';
 import Modal from '../components/Common/Modal';
+import Menu from '../components/Common/Menu';
 import Button from '../components/Common/Button';
 import { formatDateTime } from '../utils/dateFormatter';
 import api from '../services/api';
@@ -11,6 +12,8 @@ import { clearStockBooking, newStockOperationKey, readStockBooking, saveStockBoo
 import { getCurrentUser } from '../services/auth';
 import useLiveRefresh from '../hooks/useLiveRefresh';
 import DataFreshness from '../components/Common/DataFreshness';
+import MedicationStatus from '../components/Medications/MedicationStatus';
+import { formatDepletionDate } from '../utils/depletionDate';
 
 const HISTORY_LABELS = {
   add_package: 'Packung hinzugefügt',
@@ -26,12 +29,29 @@ const UNCLEAR_STOCK = 'Buchungsstatus unklar. Wiederhole dieselbe Buchung, um de
 
 function MedicationDetailPage() {
   const { id } = useParams();
-  return <MedicationDetailView key={id} id={id} />;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const viewState = useOutletContext();
+  const origin = location.state?.medicationOrigin;
+  const canReturn = origin && viewState.current[origin];
+
+  useEffect(() => { window.scrollTo(0, 0); }, [id]);
+
+  return <MedicationDetailView key={id} id={id} onBack={canReturn ? () => navigate(-1) : null} />;
 }
 
-function MedicationDetailView({ id }) {
+function MenuForMedication({ disabled, onEdit, onDelete }) {
+  return <div className="medication-admin">
+    <Button variant="secondary" disabled={disabled} onClick={onEdit}>Medikament bearbeiten</Button>
+    <Menu trigger={<button type="button" className="workplace-button" disabled={disabled} aria-haspopup="menu">Weitere Aktionen</button>}>
+      <Menu.Item label="Medikament löschen" onClick={onDelete} danger />
+    </Menu>
+  </div>;
+}
+
+export function MedicationDetailView({ id, compact = false, initialMedication = null, onBack, onBooked, detailLinkState, onOpenDetail, onBookingChange }) {
   const navigate = useNavigate();
-  const [medication, setMedication] = useState(null);
+  const [medication, setMedication] = useState(initialMedication);
   const [updatedAt, setUpdatedAt] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -54,7 +74,7 @@ function MedicationDetailView({ id }) {
   const [isPhotoDeleteModalOpen, setIsPhotoDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialMedication);
   const fetchGeneration = useRef(0);
 
   const refreshHistory = async () => {
@@ -62,7 +82,7 @@ function MedicationDetailView({ id }) {
     setHistoryLoading(true);
     setHistoryError('');
     try {
-      const result = await api.getMedicationHistory(id);
+      const result = await api.getMedicationHistory(id, compact ? 1 : undefined);
       if (generation !== historyGeneration.current) return;
       setHistory(result.history);
       setNextCursor(result.next_cursor);
@@ -86,6 +106,7 @@ function MedicationDetailView({ id }) {
       if (generation !== fetchGeneration.current) return;
       setMedication(medication);
       setUpdatedAt(new Date().toISOString());
+      return medication;
     } catch (err) {
       if (generation === fetchGeneration.current) setError(err.message);
     } finally {
@@ -94,10 +115,6 @@ function MedicationDetailView({ id }) {
   };
 
   useEffect(() => {
-    setLoading(true);
-    setMedication(null);
-    setHistory([]);
-    setNextCursor(null);
     fetchMedication();
     refreshHistory();
     return () => { fetchGeneration.current++; historyGeneration.current++; };
@@ -137,6 +154,12 @@ function MedicationDetailView({ id }) {
     setError('');
     setStockAmount(pendingStock ? String(pendingStock.amount) : action === 'set_stock' ? String(medication?.current_stock ?? '') : '');
     setStockAction(pendingStock?.action ?? action);
+    onBookingChange?.(true);
+  };
+
+  const closeStockDialog = () => {
+    setStockAction(null);
+    onBookingChange?.(false);
   };
 
   const handleStockSubmit = async event => {
@@ -167,10 +190,12 @@ function MedicationDetailView({ id }) {
       if (!pendingStock) setMedication(result.medication);
       clearStockBooking(stockKey);
       setPendingStock(null);
-      await Promise.all([fetchMedication(), refreshHistory()]);
-      setFeedback(isPackage ? 'Packung wurde hinzugefügt.' : 'Bestand wurde aktualisiert.');
-      setStockAction(null);
+      const [current] = await Promise.all([fetchMedication(), refreshHistory()]);
+      const message = isPackage ? 'Packung wurde hinzugefügt.' : 'Bestand wurde aktualisiert.';
+      if (!compact) setFeedback(message);
+      closeStockDialog();
       setStockAmount('');
+      onBooked?.(message, current || (!pendingStock ? result.medication : null));
     } catch (err) {
       if ([400, 404, 409].includes(err.status)) {
         clearStockBooking(stockKey);
@@ -246,76 +271,99 @@ function MedicationDetailView({ id }) {
     }
   };
 
+  const historyView = (
+    <section className="medication-history">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className={compact ? 'inspector-history-title' : 'text-xl font-semibold'}>{compact ? 'Letzte Bestandsbewegung' : 'Bestandsbewegungen'}</h2>
+        </div>
+        {(!compact || historyError) && <Button variant="secondary" onClick={refreshHistory}>
+          Verlauf aktualisieren
+        </Button>}
+      </div>
+      <DataFreshness updatedAt={historyUpdatedAt} online={online} />
+      {historyStale && <p role="status" className="text-sm text-amber-800">Verlauf möglicherweise veraltet.</p>}
+      <ul className="space-y-3 text-sm text-gray-600">
+        {history.map(entry => (
+          <li
+            key={entry.id}
+            className="medication-history-entry"
+          >
+            <span className="font-medium text-gray-800">{HISTORY_LABELS[entry.action] || entry.action}</span>
+            <span className="text-gray-500">
+              {entry.old_stock} → {entry.new_stock}
+            </span>
+            <span className="text-xs text-gray-400">{formatDateTime(entry.timestamp)}</span>
+          </li>
+        ))}
+        {historyLoading && !history.length && <li>Verlauf wird geladen …</li>}
+        {!historyLoading && !historyError && !history.length && <li className="text-sm text-gray-500">Keine Historie vorhanden.</li>}
+      </ul>
+      {historyError && <p role="alert" className="mt-3 text-rose-700">{historyError}</p>}
+      {!compact && nextCursor && <Button variant="secondary" className="mt-4" onClick={loadOlderHistory} disabled={historyLoading}>
+        {historyLoading ? 'Lade ältere Einträge …' : 'Ältere Einträge laden'}
+      </Button>}
+        </section>
+  );
+
+  const Container = compact ? 'section' : 'main';
+
   return (
-    <div className="min-h-screen bg-transparent">
-      <Header />
+    <div className={compact ? 'stock-inspector' : 'detail-shell'}>
       {feedback && (
         <div role="status" className="fixed bottom-4 left-4 right-4 z-[60] rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 shadow-lg sm:bottom-auto sm:left-auto sm:top-20 sm:max-w-sm">
           {feedback}
         </div>
       )}
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+      <Container className={compact ? 'inspector-content' : 'workplace-main detail-main'} aria-label={compact ? 'Ausgewähltes Medikament' : undefined}>
         <DataFreshness updatedAt={updatedAt} online={online} />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" onClick={() => navigate(-1)} className="w-full sm:w-auto">
-            ← Zurück
-          </Button>
-          <Button variant="secondary" onClick={() => setIsEditModalOpen(true)} disabled={!medication} className="w-full sm:w-auto">
-            Medikament bearbeiten
-          </Button>
-          <Button variant="secondary" onClick={() => setIsDeleteModalOpen(true)} disabled={!medication} className="w-full sm:w-auto">
-            Medikament löschen
-          </Button>
-        </div>
-        {error && !stockAction && <p className="rounded-md bg-rose-50 p-3 text-sm text-rose-600">{error}</p>}
+        {!compact && (
+          <div className="detail-navigation">
+            <Button variant="ghost" onClick={onBack || (() => navigate('/dashboard'))}>
+              {onBack ? '← Zurück' : '← Zum Bestand'}
+            </Button>
+            <MenuForMedication disabled={!medication}
+              onEdit={() => setIsEditModalOpen(true)}
+              onDelete={() => setIsDeleteModalOpen(true)} />
+          </div>
+        )}
+        {error && !stockAction && <p role="alert" className="workplace-alert">{error}</p>}
         {pendingStock && !stockAction && medication && (
           <div className="rounded-md bg-amber-50 p-3 text-sm">
             <p role="status">{UNCLEAR_STOCK}</p>
             <Button onClick={() => openStockDialog(pendingStock.action)}>Buchung wiederholen</Button>
           </div>
         )}
-        {loading && <p role="status" className="rounded-2xl bg-white/80 p-6 text-center text-gray-600">Medikament wird geladen …</p>}
-        {!loading && !medication && <p className="rounded-2xl bg-white/80 p-6 text-center text-gray-700">Dieses Medikament ist nicht verfügbar.</p>}
-        <MedicationDetail
-          medication={medication}
-          onAddPackage={() => openStockDialog('add_package')}
-          onSetStock={() => openStockDialog('set_stock')}
-          onPhotoUpload={handlePhotoUpload}
-          onPhotoDelete={() => setIsPhotoDeleteModalOpen(true)}
-          photoUploading={photoUploading}
-        />
-        <div className="rounded-3xl border border-gray-100 bg-white/90 p-4 shadow-sm sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400">Historie</p>
-              <h2 className="text-xl font-semibold text-gray-900">Bestandsbewegungen</h2>
-            </div>
-            <Button variant="secondary" onClick={refreshHistory} className="w-full sm:w-auto">
-              Verlauf aktualisieren
-            </Button>
+        {loading && <p role="status" className="workplace-empty text-gray-600">Medikament wird geladen …</p>}
+        {!loading && !medication && <p className="workplace-empty text-gray-700">Dieses Medikament ist nicht verfügbar.</p>}
+        {compact ? medication && <>
+          <div className="inspector-heading">
+            <h2>{medication.name}</h2>
+            <MedicationStatus status={medication.warning_status} />
           </div>
-          <DataFreshness updatedAt={historyUpdatedAt} online={online} />
-          {historyStale && <p role="status" className="text-sm text-amber-800">Verlauf möglicherweise veraltet.</p>}
-          <ul className="space-y-3 text-sm text-gray-600">
-            {history.map(entry => (
-              <li
-                key={entry.id}
-                className="flex flex-col gap-1 rounded-2xl border border-gray-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <span className="font-medium text-gray-800">{HISTORY_LABELS[entry.action] || entry.action}</span>
-                <span className="text-gray-500">
-                  {entry.old_stock} → {entry.new_stock}
-                </span>
-                <span className="text-xs text-gray-400">{formatDateTime(entry.timestamp)}</span>
-              </li>
-            ))}
-            {!history.length && <li className="text-sm text-gray-500">Keine Historie vorhanden.</li>}
-          </ul>
-          {historyError && <p role="alert" className="mt-3 text-rose-700">{historyError}</p>}
-          {nextCursor && <Button variant="secondary" className="mt-4" onClick={loadOlderHistory} disabled={historyLoading}>
-            {historyLoading ? 'Lade ältere Einträge …' : 'Ältere Einträge laden'}
-          </Button>}
-        </div>
+          <dl className="inspector-facts">
+            <div><dt>Aktueller Bestand</dt><dd>{medication.current_stock}</dd></div>
+            <div><dt>Reichweite</dt><dd>{formatReach(medication)}</dd></div>
+            <div><dt>Leerstandsdatum</dt><dd>{formatDepletionDate(medication.depletion_date)}</dd></div>
+          </dl>
+          <div className="inspector-actions">
+            <Button disabled={Boolean(pendingStock)} onClick={() => openStockDialog('add_package')}>Packung hinzufügen</Button>
+            <Button variant="secondary" disabled={Boolean(pendingStock)} onClick={() => openStockDialog('set_stock')}>Bestand setzen</Button>
+            <Link className="workplace-link" to={`/medication/${id}`} state={detailLinkState} onClick={onOpenDetail}>Medikament öffnen →</Link>
+          </div>
+          {historyView}
+        </> : (
+          <MedicationDetail
+            medication={medication}
+            onAddPackage={() => openStockDialog('add_package')}
+            onSetStock={() => openStockDialog('set_stock')}
+            onPhotoUpload={handlePhotoUpload}
+            onPhotoDelete={() => setIsPhotoDeleteModalOpen(true)}
+            photoUploading={photoUploading}
+          >
+            {historyView}
+          </MedicationDetail>
+        )}
         <Modal
           isOpen={isEditModalOpen}
           onClose={() => !isUpdating && setIsEditModalOpen(false)}
@@ -331,7 +379,7 @@ function MedicationDetailView({ id }) {
         </Modal>
         <Modal
           isOpen={Boolean(stockAction)}
-          onClose={() => !isStockUpdating && setStockAction(null)}
+          onClose={() => !isStockUpdating && closeStockDialog()}
           title={stockAction === 'add_package' ? 'Packung hinzufügen' : 'Bestand setzen'}
         >
           <form className="space-y-4" onSubmit={handleStockSubmit}>
@@ -356,7 +404,7 @@ function MedicationDetailView({ id }) {
               <p id="stock-message" role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-600">{error || UNCLEAR_STOCK}</p>
             )}
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="secondary" onClick={() => setStockAction(null)} disabled={isStockUpdating}>
+              <Button type="button" variant="secondary" onClick={closeStockDialog} disabled={isStockUpdating}>
                 {pendingStock ? 'Schließen' : 'Abbrechen'}
               </Button>
               <Button type="submit" disabled={isStockUpdating}>
@@ -411,7 +459,7 @@ function MedicationDetailView({ id }) {
             </div>
           </div>
         </Modal>
-      </main>
+      </Container>
     </div>
   );
 }

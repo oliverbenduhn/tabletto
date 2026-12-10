@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import Header from '../components/Layout/Header';
 import Button from '../components/Common/Button';
 import Input from '../components/Common/Input';
 import api from '../services/api';
@@ -92,8 +91,7 @@ function SettingsPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-transparent">
-        <Header />
-        <main className="mx-auto max-w-3xl px-4 py-8">
+        <main className="workplace-main settings-main">
           <p className="text-gray-600">Lädt Einstellungen...</p>
         </main>
       </div>
@@ -102,17 +100,16 @@ function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Header />
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">Einstellungen</h1>
+      <main className="workplace-main settings-main">
+        <header className="workplace-heading"><h1>Einstellungen</h1></header>
 
         {!preferencesLoaded && <div role="alert" className="mb-4 rounded-lg bg-rose-50 p-4">
           <p>{error || 'Einstellungen konnten nicht geladen werden.'}</p>
           <Button variant="secondary" onClick={loadPreferences}>Erneut laden</Button>
         </div>}
-        <fieldset disabled={!preferencesLoaded || saving} className="space-y-6 min-w-0">
+        <fieldset disabled={!preferencesLoaded || saving} className="settings-fields min-w-0">
           {/* Einnahmezeiten */}
-          <div className="rounded-3xl border border-gray-100 bg-white/90 p-6 shadow-sm">
+          <div className="settings-span rounded-sm border border-gray-100 bg-white p-5">
             <h2 className="text-xl font-semibold text-gray-900 mb-2">Einnahmezeiten</h2>
             <p className="text-sm text-gray-600 mb-4">
               Lege fest, zu welchen Uhrzeiten deine Medikamente automatisch abgezogen werden sollen.
@@ -134,7 +131,7 @@ function SettingsPage() {
 
               <div>
                 <Input
-                  label="Mittags (Intervall-Einnahme)"
+                  label="Mittags"
                   type="time"
                   value={preferences.dose_times.noon}
                   onChange={(e) => setPreferences(prev => ({
@@ -143,7 +140,7 @@ function SettingsPage() {
                   }))}
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Für Intervallmedikamente
+                  Für tägliche Mittagsdosen und Intervallmedikamente
                 </p>
               </div>
 
@@ -162,9 +159,9 @@ function SettingsPage() {
             </div>
           </div>
 
-          {/* Dashboard-Ansicht */}
-          <div className="rounded-3xl border border-gray-100 bg-white/90 p-6 shadow-sm">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">Dashboard-Ansicht</h2>
+          {/* Bestandsansicht */}
+          <div className="rounded-sm border border-gray-100 bg-white p-5">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">Bestandsansicht</h2>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
@@ -194,7 +191,7 @@ function SettingsPage() {
           </div>
 
           {/* Benachrichtigungen */}
-        <div className="rounded-3xl border border-gray-100 bg-white/90 p-6 shadow-sm">
+        <div className="settings-span rounded-sm border border-gray-100 bg-white p-5">
           <h2 className="text-xl font-semibold text-gray-900 mb-2">Benachrichtigungen per E-Mail</h2>
           <p className="text-sm text-gray-600 mb-4">
             Empfänger ist deine registrierte E-Mail-Adresse. Beide Benachrichtigungen sind standardmäßig aus.
@@ -246,7 +243,7 @@ function SettingsPage() {
         </div>
 
         {/* Kalender-Ansicht */}
-          <div className="rounded-3xl border border-gray-100 bg-white/90 p-6 shadow-sm">
+          <div className="rounded-sm border border-gray-100 bg-white p-5">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Kalender-Ansicht</h2>
             <div className="flex flex-wrap gap-3">
               <button
@@ -277,15 +274,15 @@ function SettingsPage() {
           </div>
 
           {/* Feedback */}
-          {success && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
-          {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+          {success && <p role="status" className="settings-span rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
+          {error && <p role="alert" className="settings-span rounded-md bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
           {/* Speichern */}
-          <Button onClick={handleSave} disabled={saving} className="w-full justify-center">
+          <Button onClick={handleSave} disabled={saving} className="settings-span w-full justify-center">
             {saving ? 'Speichere...' : 'Einstellungen speichern'}
           </Button>
         </fieldset>
-        <form onSubmit={changePassword} className="mt-6 space-y-4 rounded-3xl border border-gray-100 bg-white p-6">
+        <form onSubmit={changePassword} className="mt-6 space-y-4 rounded-sm border border-gray-100 bg-white p-5">
           <h2 className="text-xl font-semibold">Passwort ändern</h2>
           <fieldset disabled={passwordSaving} className="min-w-0 space-y-4">
             <Input label="Aktuelles Passwort" type="password" autoComplete="current-password" required maxLength={128}

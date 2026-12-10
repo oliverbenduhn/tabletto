@@ -96,6 +96,13 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
   const password = 'SicheresPasswort123!';
   const medicationName = `Metformin QA ${unique.slice(-6)}`;
   const editedName = `${medicationName} Retard`;
+  const stockList = page.getByRole('region', { name: 'Medikamentenbestand' });
+  async function openMedication(name) {
+    await stockList.getByRole('link', { name, exact: true }).click();
+    if (testInfo.project.name === 'desktop-chromium') {
+      await page.getByRole('link', { name: /Medikament öffnen/ }).click();
+    }
+  }
   const notes = 'Erste Zeile\nZweite Zeile';
   const editedNotes = 'Aktualisierte Notiz';
 
@@ -112,7 +119,7 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
     await page.getByLabel('Passwort').fill(password);
     await page.getByRole('button', { name: 'Login' }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByRole('heading', { name: 'Dein Medikamenten-Cockpit' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bestandsübersicht' })).toBeVisible();
     await expect(page.getByText('Noch keine Medikamente vorhanden.')).toBeVisible();
     await checkpoint(page, testInfo, '01-empty-dashboard');
     await visibleUxAudit(page, testInfo, 'empty-dashboard');
@@ -132,18 +139,18 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
 
     await expect(page.getByText(`${medicationName} gespeichert.`)).toBeVisible();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('heading', { name: medicationName })).toBeVisible();
+    await expect(stockList.getByRole('heading', { name: medicationName })).toBeVisible();
     await page.getByPlaceholder('Suche nach Name...').fill('nicht-vorhanden');
     await expect(page.getByText('Keine Medikamente entsprechen deiner Suche.')).toBeVisible();
     await page.getByPlaceholder('Suche nach Name...').fill(medicationName);
-    await expect(page.getByRole('heading', { name: medicationName })).toBeVisible();
+    await expect(stockList.getByRole('heading', { name: medicationName })).toBeVisible();
     await checkpoint(page, testInfo, '03-created-and-filtered');
   });
 
   await test.step('Flow 3: Detail öffnen, Bestand pflegen, Historie und Bearbeitung prüfen', async () => {
-    await page.getByRole('heading', { name: medicationName }).click();
+    await openMedication(medicationName);
     await expect(page).toHaveURL(/\/medication\/\d+$/);
-    await expect(page.getByRole('heading', { name: medicationName })).toBeVisible();
+    await expect(page.getByRole('heading', { name: medicationName, level: 1 })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Notizen' }).locator('p')).toHaveText(notes);
 
@@ -172,7 +179,7 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
     await editDialog.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(editDialog).toBeHidden();
     await expect(page.getByRole('status')).toHaveText('Medikament wurde aktualisiert.');
-    await expect(page.getByRole('heading', { name: editedName })).toBeVisible();
+    await expect(page.getByRole('heading', { name: editedName, level: 1 })).toBeVisible();
     await expect(page.getByText(editedNotes, { exact: true })).toBeVisible();
     await checkpoint(page, testInfo, '04-updated-medication-detail');
     await visibleUxAudit(page, testInfo, 'medication-detail');
@@ -189,7 +196,7 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
 
     await openHeaderMenu(page);
     await page.getByRole('menuitem', { name: 'Dashboard' }).click();
-    await expect(page.getByRole('heading', { name: editedName })).toBeVisible();
+    await expect(stockList.getByRole('heading', { name: editedName })).toBeVisible();
     await openHeaderMenu(page);
     await page.getByRole('menuitem', { name: 'Einstellungen' }).click();
     await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
@@ -213,8 +220,9 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
   await test.step('Flow 5: Medikament löschen, abmelden und Zugriffsschutz prüfen', async () => {
     await openHeaderMenu(page);
     await page.getByRole('menuitem', { name: 'Dashboard' }).click();
-    await page.getByRole('heading', { name: editedName }).click();
-    await page.getByRole('button', { name: 'Medikament löschen' }).click();
+    await openMedication(editedName);
+    await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: 'Medikament löschen' }).click();
     const deleteDialog = page.getByRole('dialog', { name: 'Medikament löschen' });
     await expect(deleteDialog).toBeVisible();
     await deleteDialog.getByRole('button', { name: 'Endgültig löschen' }).click();

@@ -21,6 +21,20 @@ Tabletto hat keine externen Fachservices. Der Browser kommuniziert ausschließli
 mit dem Express-Prozess. Datenbank und Uploads müssen gemeinsam persistent und
 gesichert werden.
 
+## Frontend-Leitstand
+
+Der geschützte React-Router-Rahmen stellt die Navigation für Bestand, Nachschub,
+Kalender, Medikamentendetail und Einstellungen bereit. Der Nachschub ist unter
+`/replenishment` erreichbar. Der Rahmen hält den Rückkehrkontext für geöffnete
+Medikamente im Arbeitsspeicher, etwa die Suche im Bestand oder den Monat im
+Kalender. Bei einem direkt geöffneten Medikamentenlink führt „Zum Bestand“ zur
+Bestandsübersicht.
+
+Die Bestandsseite projiziert die serverseitigen Leerstandsdaten auf die gewählte
+Zeitskala. Desktop-Schnellansicht und vollständiges Medikamentendetail nutzen
+dieselbe Buchungslogik. Der Bestand und die Bestandshistorie werden weiterhin
+unabhängig geladen.
+
 ## Komponenten
 
 ```mermaid

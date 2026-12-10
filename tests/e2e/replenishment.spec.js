@@ -20,6 +20,7 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await page.getByLabel('Passwort').fill(password);
   await page.getByRole('button', { name: 'Login' }).click();
 
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Nachschub' }).click();
   const nachschub = page.getByRole('region', { name: 'Nachschub' });
   const row = name => nachschub.getByRole('listitem').filter({ hasText: name });
   await expect(nachschub).toBeVisible();
@@ -30,10 +31,12 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await nachschub.getByRole('button', { name: 'Rezept erhalten (3)' }).click();
   await expect(nachschub.getByRole('status')).toHaveText('Rezepterhalt für 3 Medikamente erfasst.');
   await expect(row('Präparat B').getByRole('button', { name: 'Nachschub einplanen' })).toBeVisible();
-  await row('Präparat C').getByRole('button', { name: 'Rezepterhalt zurücknehmen' }).click();
-  await expect(row('Präparat C')).toContainText('Rezept besorgen');
+  await row('Präparat C').getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await row('Präparat C').getByRole('menuitem', { name: 'Rezepterhalt zurücknehmen' }).click();
+  await expect(nachschub.getByRole('heading', { name: /Rezept besorgen/ }).locator('..').getByText('Präparat C')).toBeVisible();
   await row('Präparat A').getByRole('button', { name: 'Bei der Apotheke bestellt' }).click();
-  await row('Präparat A').getByRole('button', { name: 'Bestellung zurücksetzen' }).click();
+  await row('Präparat A').getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await row('Präparat A').getByRole('menuitem', { name: 'Bestellung zurücksetzen' }).click();
   await row('Präparat A').getByRole('button', { name: 'Bei der Apotheke bestellt' }).click();
   await row('Präparat A').getByRole('button', { name: 'Packung hinzufügen' }).click();
   const modal = page.getByRole('dialog', { name: 'Packung hinzufügen' });
@@ -42,8 +45,13 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await expect(modal).toBeHidden();
   await page.reload();
   await expect(row('Präparat A')).toContainText('33');
-  await expect(row('Präparat A')).toContainText('Bei der Apotheke bestellt');
-  await row('Präparat A').getByRole('button', { name: 'Besorgung beenden' }).click();
+  await expect(nachschub.getByRole('heading', { name: /Bei der Apotheke bestellt/ }).locator('..').getByText('Präparat A')).toBeVisible();
+  await row('Präparat A').getByRole('link', { name: 'Präparat A' }).click();
+  await expect(page.getByRole('heading', { name: 'Präparat A', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: /Zurück/ }).click();
+  await expect(page).toHaveURL(/\/replenishment$/);
+  await row('Präparat A').getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await row('Präparat A').getByRole('menuitem', { name: 'Besorgung beenden' }).click();
   await expect(row('Präparat A')).toHaveCount(0);
 
   const direct = row('Präparat D');
@@ -54,9 +62,20 @@ test('Rezept, Bestellung und Teillieferung im Nachschub verfolgen', async ({ req
   await modal.getByRole('button', { name: 'Bestätigen' }).click();
   await expect(modal.getByRole('alert')).toHaveText('Bestand darf 10000 nicht überschreiten');
   await packageSize.fill('30');
+  const bookingUrl = `**/api${detail}/stock`.replace('/medication/', '/medications/');
+  await page.route(bookingUrl, async route => {
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    await route.abort();
+  }, { times: 1 });
   await modal.getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(modal.getByRole('alert')).toBeVisible();
+  await page.reload();
+  await expect(row('Präparat D')).toHaveCount(0);
+  await nachschub.getByRole('button', { name: 'Packungsbuchung erneut versuchen' }).click();
+  await modal.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(modal).toBeHidden();
-  await expect(nachschub.getByRole('status')).toHaveText('Packung wurde hinzugefügt.');
+  await expect(nachschub.getByRole('status')).toContainText('Packung wurde hinzugefügt.');
   await expect(row('Präparat D')).toHaveCount(0);
   await page.goto(detail);
   await expect(page.getByText('Aktueller Bestand:').locator('..')).toContainText('60');
@@ -81,6 +100,7 @@ test('ein ausgeblendeter Vorschlag erscheint bei erneut verschlechtertem Warnsta
   await page.getByLabel('E-Mail').fill(email);
   await page.getByLabel('Passwort').fill(password);
   await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Nachschub' }).click();
   const nachschub = page.getByRole('region', { name: 'Nachschub' });
   const row = nachschub.getByRole('listitem').filter({ hasText: 'Präparat C' });
   await row.getByRole('button', { name: 'Vorschlag ausblenden' }).click();
