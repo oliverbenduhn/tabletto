@@ -118,6 +118,12 @@ function MedicationDetail({ medication, onAddPackage, onSetStock, onPhotoUpload,
             </div>
           )}
         </div>
+        {medication.notes?.trim() && (
+          <section aria-labelledby="medication-notes-heading" className="min-w-0 rounded-2xl bg-slate-50 p-4 sm:col-span-2">
+            <h2 id="medication-notes-heading" className="text-sm font-semibold text-gray-900">Notizen</h2>
+            <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-gray-700">{medication.notes}</p>
+          </section>
+        )}
         {info.map(field => (
           <div key={field.label} className="rounded-2xl bg-slate-50 p-4">
             <p className="text-xs uppercase tracking-wide text-gray-400">{field.label}</p>

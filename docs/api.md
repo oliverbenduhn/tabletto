@@ -83,6 +83,7 @@ Ein angereichertes Medikament kann folgende Felder enthalten:
   "id": 12,
   "user_id": 1,
   "name": "Beispiel",
+  "notes": "",
   "dosage_morning": 1,
   "dosage_noon": 0,
   "dosage_evening": 1,
@@ -126,6 +127,7 @@ Akzeptiert JSON oder `multipart/form-data` mit optionalem Feld `photo`.
 ```json
 {
   "name": "Beispiel",
+  "notes": "",
   "dosage_morning": 1,
   "dosage_noon": 0,
   "dosage_evening": 1,
@@ -143,6 +145,7 @@ Response `201`: `{ "medication": <angereichertes Medikament> }`.
 Validierung:
 
 - Name erforderlich, maximal 100 Zeichen
+- `notes` ist optionaler Freitext mit maximal 2000 Zeichen. Ohne Angabe startet die Notiz leer.
 - jede Tagesdosis 0 bis 10
 - Packungsgröße 0 bis 1000
 - Bestand 0 bis 10000
@@ -167,6 +170,7 @@ gesetzter Termin wird weiterhin auf den zulässigen Datumsbereich geprüft.
 Partielles JSON-Update. Editierbar sind:
 
 - `name`
+- `notes` (eine leere Zeichenkette löscht die Notiz)
 - `dosage_morning`, `dosage_noon`, `dosage_evening`
 - `tablets_per_package`
 - `warning_threshold_days`

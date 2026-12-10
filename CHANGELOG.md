@@ -31,6 +31,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Hinzugefügt
 
+- Optionale Notizen pro Medikament beim Anlegen und Bearbeiten, sichtbar in der Detailansicht und im Datenexport enthalten.
+
 - Nachschubliste im Dashboard mit Vorschlägen bei knappem Bestand, Rezeptstatus, optionaler Apothekenbestellung und Packungsbuchung mit Teillieferungen.
 
 ### Behoben

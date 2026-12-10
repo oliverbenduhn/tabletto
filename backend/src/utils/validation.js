@@ -17,6 +17,12 @@ function validateMedication(data, { archive = false } = {}) {
     errors.push('Name darf maximal 100 Zeichen lang sein');
   }
 
+  if (data.notes !== undefined && typeof data.notes !== 'string') {
+    errors.push('Notizen müssen als Text angegeben werden');
+  } else if (data.notes?.length > 2000) {
+    errors.push('Notizen dürfen maximal 2000 Zeichen lang sein');
+  }
+
   if (!isFiniteNumber(data.dosage_morning) || data.dosage_morning < 0 || data.dosage_morning > 10) {
     errors.push('Morgens-Dosierung muss zwischen 0 und 10 liegen');
   }

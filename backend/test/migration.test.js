@@ -63,9 +63,10 @@ test('bestehendes Minimalschema wird idempotent auf den aktuellen Stand migriert
   assert.ok(await getDatabase().get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'stock_deductions'"));
   // Existing rows must keep last_notified_status NULL after migration so the
   // first real status change after the upgrade still produces a mail.
-  const seeded = await getDatabase().get('SELECT last_notified_status FROM medications WHERE name = ?', ['Vorhandenes Medikament']);
+  const seeded = await getDatabase().get('SELECT last_notified_status, notes FROM medications WHERE name = ?', ['Vorhandenes Medikament']);
   assert.ok(seeded, 'vorhandene Medikamente müssen die Migration überleben');
   assert.equal(seeded.last_notified_status, null);
+  assert.equal(seeded.notes, '');
   await closeDatabase();
   fs.rmSync(root, { recursive: true, force: true });
 });

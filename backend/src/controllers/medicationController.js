@@ -68,6 +68,8 @@ async function createMedication(req, res) {
   const intervalDays = Number(req.body.interval_days || 1);
   const payload = {
     name: req.body.name,
+    // Multipart form submissions encode textarea line breaks as CRLF.
+    notes: typeof req.body.notes === 'string' ? req.body.notes.replace(/\r\n/g, '\n') : req.body.notes,
     dosage_morning: Number(req.body.dosage_morning || 0),
     dosage_noon: Number(req.body.dosage_noon || 0),
     dosage_evening: Number(req.body.dosage_evening || 0),

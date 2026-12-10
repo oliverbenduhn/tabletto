@@ -96,6 +96,8 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
   const password = 'SicheresPasswort123!';
   const medicationName = `Metformin QA ${unique.slice(-6)}`;
   const editedName = `${medicationName} Retard`;
+  const notes = 'Erste Zeile\nZweite Zeile';
+  const editedNotes = 'Aktualisierte Notiz';
 
   await test.step('Flow 1: Registrierung, sichtbares Feedback und Login', async () => {
     await page.goto('/register');
@@ -121,6 +123,7 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
     const dialog = page.getByRole('dialog', { name: 'Medikament hinzufügen' });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('Name').fill(medicationName);
+    await dialog.getByLabel('Notizen (optional)').fill(notes);
     await dialog.getByRole('button', { name: '1 Tabletten' }).click();
     await dialog.getByLabel('Aktueller Bestand').fill('30');
     await checkpoint(page, testInfo, '02-create-medication-dialog');
@@ -142,6 +145,8 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
     await expect(page).toHaveURL(/\/medication\/\d+$/);
     await expect(page.getByRole('heading', { name: medicationName })).toBeVisible();
 
+    await expect(page.getByRole('region', { name: 'Notizen' }).locator('p')).toHaveText(notes);
+
     await page.getByRole('button', { name: 'Bestand setzen' }).click();
     const setStockDialog = page.getByRole('dialog', { name: 'Bestand setzen' });
     await setStockDialog.getByLabel('Neuer Bestand').fill('10');
@@ -162,10 +167,13 @@ test('kritische Tabletto-Prozessketten und visueller UX-Audit', async ({ page },
     await page.getByRole('button', { name: 'Medikament bearbeiten' }).click();
     const editDialog = page.getByRole('dialog', { name: 'Medikament bearbeiten' });
     await editDialog.getByLabel('Name').fill(editedName);
+    await expect(editDialog.getByLabel('Notizen (optional)')).toHaveValue(notes);
+    await editDialog.getByLabel('Notizen (optional)').fill(editedNotes);
     await editDialog.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(editDialog).toBeHidden();
     await expect(page.getByRole('status')).toHaveText('Medikament wurde aktualisiert.');
     await expect(page.getByRole('heading', { name: editedName })).toBeVisible();
+    await expect(page.getByText(editedNotes, { exact: true })).toBeVisible();
     await checkpoint(page, testInfo, '04-updated-medication-detail');
     await visibleUxAudit(page, testInfo, 'medication-detail');
   });

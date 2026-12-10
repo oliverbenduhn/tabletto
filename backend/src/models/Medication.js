@@ -26,12 +26,13 @@ async function createMedication(userId, data) {
   return enqueueWrite(async db => {
     const result = await db.run(
       `INSERT INTO medications (
-        user_id, name, dosage_morning, dosage_noon, dosage_evening, tablets_per_package,
+        user_id, name, notes, dosage_morning, dosage_noon, dosage_evening, tablets_per_package,
         current_stock, warning_threshold_days, photo_path, interval_days, dosage_per_interval, next_due_at, scheduler_anchor_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         userId,
         data.name,
+        data.notes ?? '',
         data.dosage_morning || 0,
         data.dosage_noon || 0,
         data.dosage_evening || 0,
@@ -59,7 +60,7 @@ async function updateMedication(id, userId, data, now = new Date()) {
     }
     const errors = validateMedication(candidate, { archive: candidate.next_due_at === current.next_due_at });
     if (errors.length) throw Object.assign(new Error(errors.join(', ')), { status: 400 });
-    const editable = ['name', 'dosage_morning', 'dosage_noon', 'dosage_evening', 'tablets_per_package',
+    const editable = ['name', 'notes', 'dosage_morning', 'dosage_noon', 'dosage_evening', 'tablets_per_package',
       'warning_threshold_days', 'interval_days', 'dosage_per_interval', 'next_due_at'];
     const scheduleFields = ['dosage_morning', 'dosage_noon', 'dosage_evening', 'interval_days', 'dosage_per_interval', 'next_due_at'];
     const changesPlan = scheduleFields.some(field => data[field] !== undefined && data[field] !== current[field]);

@@ -37,6 +37,19 @@ test('H01: Export/Import erhält Abzugsmarker und Bestand beim gleichen Tick', a
   await runStockDeductionNow(now);
   assert.equal((await database.getDatabase().get('SELECT current_stock FROM medications')).current_stock, 9);
 });
+test('Export und Import erhalten mehrzeilige Medikamentennotizen', async () => {
+  const user = await seed();
+  const db = database.getDatabase();
+  const notes = 'Erste Zeile\nZweite Zeile';
+  await db.run('UPDATE medications SET notes = ? WHERE user_id = ?', [notes, user.id]);
+  const exported = response();
+  await data.exportData({ user }, exported);
+  assert.equal(exported.body.data.medications[0].notes, notes);
+  const imported = response();
+  await data.importData({ user, body: { data: exported.body.data } }, imported);
+  assert.equal(imported.statusCode, 200);
+  assert.equal((await db.get('SELECT notes FROM medications WHERE user_id = ?', [user.id])).notes, notes);
+});
 test('H02: Archive dürfen vergangene Intervalltermine enthalten', () => {
   assert.equal(data.validateImport({ medications: [{ ...base, interval_days: 7, next_due_at: '2026-01-01T12:00:00' }], history: [] }).error, undefined);
 });

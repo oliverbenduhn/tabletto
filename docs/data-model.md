@@ -86,6 +86,7 @@ garantiert.
 | `id` | INTEGER | nein | Auto-ID | Medikament-ID |
 | `user_id` | INTEGER | nein | – | Eigentümer, FK auf `users.id` |
 | `name` | TEXT | nein | – | Anzeigename, maximal 100 Zeichen |
+| `notes` | TEXT | nein | leere Zeichenkette | optionale Notizen, maximal 2000 Zeichen |
 | `dosage_morning` | REAL | nein | `0` | tägliche Morgendosis |
 | `dosage_noon` | REAL | nein | `0` | tägliche Mittagsdosis |
 | `dosage_evening` | REAL | nein | `0` | tägliche Abenddosis |
@@ -221,6 +222,7 @@ Nach dem Basisschema prüft `database.js` derzeit:
 7. `users.notification_weekly_enabled`, `notification_status_enabled`
 8. `medications.last_notified_status`
 9. `medications.scheduler_anchor_at` und Normalisierung täglicher Dosierungen
+10. `medications.notes` mit leerem Standardwert für vorhandene Medikamente
 
 Die Migrationen sind spaltenweise idempotent. Ein Fehler bricht den Start ab,
 damit kein teilweise migriertes Schema als betriebsbereit erscheint.
@@ -232,6 +234,8 @@ einer Ist-Zustandsprüfung für vorhandene Datenbanken ergänzt werden.
 
 Exportformat `2.1.0` enthält Benutzer-Metadaten, portable Medikamentenfelder,
 History inklusive `medication_name`, `scheduler_anchor_at` und `stock_deductions`.
+Notizen werden mit dem Medikament exportiert und wiederhergestellt. Archive ohne
+`notes` werden mit leeren Notizen importiert.
 Medikamente enthalten die portable Nachschubphase und Ausblendung. Alte Archive
 ohne diese Felder starten ohne Besorgungen und Ausblendungen. Die
 Nachschubrevision wird beim Import neu initialisiert. Passwort-Hashes, `user_id`, `photo_path` und

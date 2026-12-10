@@ -4,6 +4,7 @@ import Button from '../Common/Button';
 
 const initialState = {
   name: '',
+  notes: '',
   dosage_morning: 0,
   dosage_noon: 0,
   dosage_evening: 0,
@@ -136,6 +137,7 @@ const MedicationForm = forwardRef(function MedicationForm({ onSubmit, isSubmitti
 
       setForm({
         name: initialData.name || '',
+        notes: initialData.notes ?? '',
         dosage_morning: initialData.dosage_morning || 0,
         dosage_noon: initialData.dosage_noon || 0,
         dosage_evening: initialData.dosage_evening || 0,
@@ -313,6 +315,20 @@ const MedicationForm = forwardRef(function MedicationForm({ onSubmit, isSubmitti
         onChange={handleChange}
         helper="Wir benachrichtigen dich, wenn der Bestand unter diese Grenze fällt."
       />
+      <div>
+        <label htmlFor={`${fieldId}-notes`} className="mb-1 block text-sm font-medium text-gray-700">
+          Notizen (optional)
+        </label>
+        <textarea
+          id={`${fieldId}-notes`}
+          name="notes"
+          value={form.notes}
+          onChange={handleChange}
+          rows={3}
+          maxLength={2000}
+          className="block w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-base text-gray-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        />
+      </div>
       {!isEditMode && <div className="rounded-2xl border border-dashed border-blue-100 bg-blue-50/40 p-4">
         <p className="text-sm font-medium text-gray-800">Foto</p>
         <p className="text-xs text-gray-500">Optional: Bild der Packung hochladen (max. 5 MB).</p>

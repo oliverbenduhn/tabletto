@@ -18,6 +18,7 @@ function normalizeMedication(raw) {
   const morning = Number(raw?.dosage_morning ?? 0), noon = Number(raw?.dosage_noon ?? 0), evening = Number(raw?.dosage_evening ?? 0);
   return {
     sourceId: raw?.id == null ? null : Number(raw.id), name: typeof raw?.name === 'string' ? raw.name.trim() : '',
+    notes: raw.notes === undefined ? '' : raw.notes,
     dosage_morning: morning, dosage_noon: noon, dosage_evening: evening,
     tablets_per_package: Number(raw?.tablets_per_package ?? 0), current_stock: Number(raw?.current_stock ?? 0),
     warning_threshold_days: Number(raw?.warning_threshold_days ?? 7), interval_days: interval,
@@ -87,7 +88,7 @@ async function exportData(req, res) {
   const result = await enqueueWrite(async db => {
     const user = await db.get('SELECT email, created_at, last_login FROM users WHERE id = ?', [req.user.id]);
     if (!user) return null;
-    const medications = await db.all(`SELECT id, name, dosage_morning, dosage_noon, dosage_evening,
+    const medications = await db.all(`SELECT id, name, notes, dosage_morning, dosage_noon, dosage_evening,
       tablets_per_package, current_stock, warning_threshold_days, interval_days, dosage_per_interval, next_due_at,
       created_at, updated_at, last_stock_measured_at, scheduler_anchor_at,
       replenishment_stage, replenishment_dismissed_at_status FROM medications WHERE user_id = ? ORDER BY created_at DESC`, [req.user.id]);
@@ -117,11 +118,11 @@ async function importData(req, res) {
       // Legacy exports have no cursor. Treat their export time as a measurement;
       // files without one start at restore time, avoiding guessed double debits.
       const anchor = validation.legacy ? validation.exportDate || now : med.scheduler_anchor_at;
-      const inserted = await db.run(`INSERT INTO medications(user_id,name,dosage_morning,dosage_noon,dosage_evening,
+      const inserted = await db.run(`INSERT INTO medications(user_id,name,notes,dosage_morning,dosage_noon,dosage_evening,
         tablets_per_package,current_stock,warning_threshold_days,interval_days,dosage_per_interval,next_due_at,
         created_at,updated_at,last_stock_measured_at,scheduler_anchor_at,replenishment_stage,replenishment_dismissed_at_status)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [userId, med.name, med.dosage_morning, med.dosage_noon, med.dosage_evening, med.tablets_per_package,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [userId, med.name, med.notes, med.dosage_morning, med.dosage_noon, med.dosage_evening, med.tablets_per_package,
         med.current_stock, med.warning_threshold_days, med.interval_days, med.dosage_per_interval, med.next_due_at,
         med.created_at || now, med.updated_at || now, med.last_stock_measured_at || now, anchor,
         med.replenishment_stage, med.replenishment_dismissed_at_status]);

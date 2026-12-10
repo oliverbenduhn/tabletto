@@ -47,12 +47,12 @@ Der Test `kritische Tabletto-Prozessketten und visueller UX-Audit` deckt ab:
 
 1. Registrierung und Login
 2. leeres Dashboard
-3. Medikament anlegen
+3. Medikament mit mehrzeiliger Notiz anlegen
 4. Suche und leeres Suchergebnis
-5. Detailseite öffnen
+5. Detailseite öffnen und Notiz anzeigen
 6. Bestand setzen und Packung addieren
 7. History mit Datum und Uhrzeit (einschließlich Sekunden) anzeigen
-8. Medikament bearbeiten
+8. Medikament und Notiz bearbeiten
 9. Dashboard- und Kalenderpräferenzen speichern
 10. Navigation und Persistenz der Präferenzen
 11. Kalender öffnen

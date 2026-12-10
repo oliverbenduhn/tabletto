@@ -46,6 +46,7 @@ async function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
       name TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
       dosage_morning REAL NOT NULL DEFAULT 0,
       dosage_noon REAL NOT NULL DEFAULT 0,
       dosage_evening REAL NOT NULL DEFAULT 0,
@@ -310,6 +311,9 @@ async function initDatabase() {
   await db.exec('BEGIN IMMEDIATE');
   try {
     const medicationColumns = await db.all('PRAGMA table_info(medications)');
+    if (!medicationColumns.some(column => column.name === 'notes')) {
+      await db.exec("ALTER TABLE medications ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+    }
     if (!medicationColumns.some(column => column.name === 'scheduler_anchor_at')) {
       await db.exec('ALTER TABLE medications ADD COLUMN scheduler_anchor_at DATETIME');
       await db.run(`UPDATE medications SET scheduler_anchor_at = (SELECT h.timestamp FROM history h
